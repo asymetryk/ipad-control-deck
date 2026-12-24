@@ -252,20 +252,29 @@ function show(from) {
   }
 }
 
+// A swipe goes to the page that lies in that direction. From a page off to one side, a swipe along the other
+// axis cuts the corner (below -> right), and a diagonal one crosses to the opposite page (below -> above).
+function find(x, y) { return pages.find(p => p.at[0] === x && p.at[1] === y); }
+
 function move(dx, dy) {
-  const to = pages.find(p => p.at[0] === at[0] + dx && p.at[1] === at[1] + dy);
+  const [x, y] = at;
+  let to = dx && dy ? (x === -dx && find(x + 2 * dx, y)) || (y === -dy && find(x, y + 2 * dy)) || null : null;
+  to = to || find(x + dx, y + dy);
+  if (!to && dx && !dy && y) to = find(x + dx, 0);
+  if (!to && dy && !dx && x) to = find(0, y + dy);
   if (!to) {
-    deck.style.setProperty('--nx', -dx * 10 + 'px');
-    deck.style.setProperty('--ny', -dy * 10 + 'px');
     const feed = deck.classList.contains('feed') ? 'feed ' : '';
+    deck.style.setProperty('--nx', dx * 10 + 'px');
+    deck.style.setProperty('--ny', dy * 10 + 'px');
     deck.className = feed;
     void deck.offsetWidth;
     deck.className = feed + 'nudge';
     return;
   }
+  const sx = Math.sign(to.at[0] - x), sy = Math.sign(to.at[1] - y);
   at = to.at.slice();
   if (editing) { picked = null; note.textContent = 'Tap a button, then tap where it should go'; }
-  show(dx > 0 ? 'from-right' : dx < 0 ? 'from-left' : dy > 0 ? 'from-below' : 'from-above');
+  show(sx > 0 ? 'from-right' : sx < 0 ? 'from-left' : sy > 0 ? 'from-below' : 'from-above');
 }
 
 let touch = null;
@@ -275,10 +284,12 @@ addEventListener('pointerup', e => {
   if (!touch || touch.id !== e.pointerId) return;
   const dx = e.clientX - touch.x, dy = e.clientY - touch.y, far = Math.max(Math.abs(dx), Math.abs(dy));
   touch = null;
-  if (far < 70 || Math.min(Math.abs(dx), Math.abs(dy)) > far * 0.6 || deck.hidden) return;
+  if (far < 70 || deck.hidden) return;
   swipedAt = Date.now();
-  // Dragging the page left brings in the one on its right, as on the iPad Home Screen.
-  if (Math.abs(dx) > Math.abs(dy)) move(dx < 0 ? 1 : -1, 0); else move(0, dy < 0 ? 1 : -1);
+  // Not how a Home Screen scrolls: swiping right goes to the page on the right, swiping up to the one above.
+  const near = Math.min(Math.abs(dx), Math.abs(dy)) / far;
+  if (near > 0.5) move(Math.sign(dx), Math.sign(dy));
+  else if (Math.abs(dx) > Math.abs(dy)) move(Math.sign(dx), 0); else move(0, Math.sign(dy));
 });
 addEventListener('keydown', e => {
   const step = { ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowDown: [0, 1], ArrowUp: [0, -1] }[e.key];

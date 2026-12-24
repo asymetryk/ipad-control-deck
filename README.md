@@ -76,8 +76,9 @@ need `"enabled": true`.
 - `grid` (top level): `{"columns": 7, "rows": 5}` changes the size, up to 8 by 6. The default is 6 by 4.
   `buttons` must hold exactly that many entries. A spare place is
   `{"id": "spare-1", "label": "Empty", "enabled": false, "target": null}`. In portrait the grid turns on its side.
-- `pages` (top level): more grids around the first one. Swipe left, right, up or down to move between them; the
-  top of the deck shows a small map and the page's name. `at` is `[across, down]` from the first page, so `[1, 0]`
+- `pages` (top level): more grids around the first one. Swipe toward a page to go to it (swipe right for the page on
+  the right). From a side page, a swipe along the other axis cuts the corner, and a diagonal swipe crosses to the
+  opposite page. The top of the deck shows a small map and the page's name. `at` is `[across, down]` from the first page, so `[1, 0]`
   is the page on its right and `[0, -1]` the one above. A page may list fewer buttons than the grid holds.
   `"pages": [{"name": "Media", "at": [1, 0], "buttons": [ ... ]}]`. `name` (top level) names the first page.
 - `color`: a hex colour such as `"#6db5ff"` tints the button. Give a group of buttons the same one.
