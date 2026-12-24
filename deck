@@ -1,0 +1,260 @@
+#!/usr/bin/env python3
+"""Control Deck command line. Run ./deck help"""
+import json
+import os
+import plistlib
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent
+sys.path.insert(0, str(ROOT))
+
+from control_deck.actions import Runner, pick_display          # noqa: E402
+from control_deck.auth import CODE_LIFE, Auth                  # noqa: E402
+from control_deck.config import HOME, SAMPLE, ConfigError, ConfigStore, validate  # noqa: E402
+from control_deck.fake import FakeMac                          # noqa: E402
+from control_deck.mac import Mac, MacError                     # noqa: E402
+from control_deck.server import allowed_origins, make_server   # noqa: E402
+
+LABEL = "com.asymetryk.control-deck"
+AGENT = Path("~/Library/LaunchAgents/%s.plist" % LABEL).expanduser()
+LOG = Path("~/Library/Logs/control-deck.log").expanduser()
+CONFIG = HOME / "config.json"
+TS_PORT = 8443  # default; set "tailscalePort" in the config if another share already uses it
+
+HELP = """Control Deck
+
+  ./deck start            run in this window (Ctrl-C stops it)
+  ./deck start --demo     run with a pretend Mac; nothing on this computer is touched
+  ./deck doctor           check apps, permissions, displays and connection
+  ./deck pair             make a one-time code for the iPad
+  ./deck devices          list paired devices
+  ./deck revoke ID|all    unpair a device
+  ./deck tap ID           press a button from this Mac, e.g. ./deck tap safari
+  ./deck tailscale [off]  share privately over your tailnet with HTTPS, or stop
+  ./deck install          start automatically at login
+  ./deck uninstall        stop, and remove the login item (add --all to delete settings too)
+"""
+
+
+def store():
+    if not CONFIG.exists():
+        HOME.mkdir(parents=True, exist_ok=True, mode=0o700)
+        shutil.copyfile(SAMPLE, CONFIG)
+        os.chmod(CONFIG, 0o600)
+        print("Created", CONFIG)
+    try:
+        return ConfigStore(CONFIG)
+    except (ConfigError, ValueError) as e:
+        sys.exit("Config problem in %s: %s" % (CONFIG, e))
+
+
+def mac_only():
+    if sys.platform != "darwin":
+        sys.exit("This command needs macOS. Use ./deck start --demo elsewhere.")
+
+
+def start(args):
+    demo = "--demo" in args
+    if not demo:
+        mac_only()
+    s = store()
+    try:
+        server = make_server(s, Auth(HOME), Runner(s, FakeMac() if demo else Mac()))
+    except OSError as e:
+        sys.exit("Could not start: %s. Is Control Deck already running?" % e)
+    print("Control Deck is running%s" % (" in demo mode" if demo else ""))
+    for o in sorted(allowed_origins(s.get())):
+        print("  ", o)
+    sys.stdout.flush()
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        print("\nStopped")
+
+
+def pair(_):
+    code = Auth(HOME).new_code()
+    print("Pairing code: %s-%s  (works once, for %d minutes)" % (code[:4], code[4:], CODE_LIFE // 60))
+
+
+def devices(_):
+    rows = Auth(HOME).devices()
+    for d in rows:
+        print(d["id"], d["name"])
+    if not rows:
+        print("No paired devices")
+
+
+def revoke(args):
+    if not args:
+        sys.exit("Say which one: ./deck revoke ID, or ./deck revoke all")
+    print("Unpaired:", Auth(HOME).revoke(args[0]))
+
+
+def tap(args):
+    mac_only()
+    if not args:
+        sys.exit("Say which button, e.g. ./deck tap safari")
+    s = store()
+    r = Runner(s, Mac()).tap(args[0])
+    print(json.dumps(r))
+    sys.exit(0 if r["ok"] else 1)
+
+
+def tailscale_cli():
+    for p in (shutil.which("tailscale"), "/Applications/Tailscale.app/Contents/MacOS/Tailscale"):
+        if p and Path(p).exists():
+            return p
+    return None
+
+
+def ts(cli, *args):
+    env = dict(os.environ, TAILSCALE_BE_CLI="1")
+    return subprocess.run([cli, *args], capture_output=True, text=True, env=env, timeout=60)
+
+
+def tailscale(args):
+    mac_only()
+    cli = tailscale_cli()
+    if not cli:
+        sys.exit("Tailscale was not found")
+    s = store()
+    cfg = s.get()
+    local = "http://127.0.0.1:%d" % cfg.get("port", 8787)
+    port = cfg.get("tailscalePort", TS_PORT)
+    r = ts(cli, "status", "--json")
+    if r.returncode:
+        sys.exit("Tailscale is not running: " + r.stderr.strip())
+    host = json.loads(r.stdout)["Self"]["DNSName"].rstrip(".")
+    origin = "https://%s:%d" % (host, port)
+    current = json.loads(ts(cli, "serve", "status", "--json").stdout or "{}")
+    web = (current.get("Web") or {}).get("%s:%d" % (host, port))
+    ours = bool(web) and local in json.dumps(web)
+    in_use = str(port) in (current.get("TCP") or {})
+    if in_use and not ours:
+        sys.exit("Port %d is already used by another Tailscale share. Nothing was changed.\n"
+                 'Add "tailscalePort": 8444 (or another free port) to %s and run this again.' % (port, CONFIG))
+    if args[:1] == ["off"]:
+        if ours:
+            r = ts(cli, "serve", "--https=%d" % port, "off")
+            if r.returncode:
+                sys.exit(r.stderr.strip())
+        save_origins(cfg, [o for o in cfg.get("origins", []) if o != origin])
+        print("Private share is off")
+        return
+    if not ours:
+        r = ts(cli, "serve", "--bg", "--https=%d" % port, local)
+        if r.returncode:
+            sys.exit(r.stderr.strip() or r.stdout.strip())
+    save_origins(cfg, sorted(set(cfg.get("origins", [])) | {origin}))
+    print("Open this on the iPad:", origin)
+
+
+def save_origins(cfg, origins):
+    cfg = validate(dict(cfg, origins=origins))
+    tmp = CONFIG.with_suffix(".tmp")
+    tmp.write_text(json.dumps(cfg, indent=2, ensure_ascii=False) + "\n", "utf-8")
+    os.chmod(tmp, 0o600)
+    os.replace(tmp, CONFIG)
+
+
+def doctor(_):
+    mac_only()
+    bad = 0
+
+    def line(ok, text):
+        nonlocal bad
+        bad += not ok
+        print("  %s %s" % ("ok  " if ok else "FIX ", text))
+
+    s = store()
+    cfg = s.get()
+    m = Mac()
+    print("Buttons")
+    for b in cfg["buttons"]:
+        if b.get("enabled") and b["target"]["type"] != "edge-tab":
+            try:
+                line(True, "%s: %s" % (b["label"], m.bundle_id(b["target"])))
+            except MacError as e:
+                line(False, "%s: %s" % (b["label"], e))
+    print("Permissions for whatever runs this command")
+    try:
+        m.state("com.apple.finder")
+        line(True, "Window control")
+    except MacError as e:
+        line(False, str(e))
+    try:
+        t = m.edge_tabs()
+        line(True, "Edge tabs" if t["running"] else "Edge tabs (Edge is closed, so not fully checked)")
+    except MacError as e:
+        line(False, "Edge tabs: %s" % e)
+    print("Displays")
+    try:
+        ds = m.displays()
+        chosen, warn = pick_display(ds, cfg.get("display", {"prefer": "center"}))
+        for d in ds:
+            line(True, "%s %dx%d%s" % (d["name"], d["w"], d["h"], "  <- preferred" if d is chosen else ""))
+        if warn:
+            line(False, warn)
+    except MacError as e:
+        line(False, str(e))
+    print("iPad address")
+    shares = [o for o in cfg.get("origins", []) if o.startswith("https://")]
+    line(bool(shares), ", ".join(shares) or "none yet: run ./deck tailscale")
+    sys.exit(1 if bad else 0)
+
+
+def launchctl(*args):
+    return subprocess.run(["/bin/launchctl", *args], capture_output=True, text=True)
+
+
+def install(_):
+    mac_only()
+    store()
+    AGENT.parent.mkdir(parents=True, exist_ok=True)
+    LOG.parent.mkdir(parents=True, exist_ok=True)
+    with open(AGENT, "wb") as f:
+        plistlib.dump({"Label": LABEL, "ProgramArguments": [sys.executable, str(ROOT / "deck"), "start"],
+                       "RunAtLoad": True, "KeepAlive": {"SuccessfulExit": False}, "ThrottleInterval": 10,
+                       "LimitLoadToSessionType": "Aqua", "ProcessType": "Interactive",
+                       "StandardOutPath": str(LOG), "StandardErrorPath": str(LOG)}, f)
+    domain = "gui/%d" % os.getuid()
+    launchctl("bootout", domain + "/" + LABEL)
+    r = launchctl("bootstrap", domain, str(AGENT))
+    if r.returncode:
+        sys.exit("Could not start the login item: " + r.stderr.strip())
+    print("Installed. It starts at login. Log:", LOG)
+
+
+def uninstall(args):
+    mac_only()
+    launchctl("bootout", "gui/%d/%s" % (os.getuid(), LABEL))
+    if AGENT.exists():
+        AGENT.unlink()
+    if "--all" in args:
+        if CONFIG.exists() and tailscale_cli():
+            tailscale(["off"])
+        for name in ("config.json", "devices.json", "pairing.json"):
+            if (HOME / name).exists():
+                (HOME / name).unlink()
+        if LOG.exists():
+            LOG.unlink()
+        if HOME.exists() and not any(HOME.iterdir()):
+            HOME.rmdir()
+        print("Removed the login item, settings, pairings and private share")
+    else:
+        print("Removed the login item. Settings are still in", HOME)
+
+
+COMMANDS = dict(start=start, pair=pair, devices=devices, revoke=revoke, tap=tap, tailscale=tailscale,
+                doctor=doctor, install=install, uninstall=uninstall)
+
+if __name__ == "__main__":
+    name = sys.argv[1] if len(sys.argv) > 1 else "help"
+    if name not in COMMANDS:
+        print(HELP)
+        sys.exit(0 if name in ("help", "-h", "--help") else 2)
+    COMMANDS[name](sys.argv[2:])

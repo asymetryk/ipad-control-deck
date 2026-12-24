@@ -1,0 +1,278 @@
+"""Simulated tests. They use a pretend Mac and never prove real macOS behavior."""
+import copy, http.client, json, os, sys, tempfile, threading, time, unittest
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from control_deck.actions import Runner, pick_display, url_matches
+from control_deck.auth import Auth
+from control_deck.config import SAMPLE, ConfigError, ConfigStore, validate
+from control_deck.fake import FakeMac
+from control_deck.mac import EDGE, explain
+from control_deck.server import make_server
+
+SAFARI, GPT = "/Applications/Safari.app", "/Applications/ChatGPT.app"
+
+
+class Clock:
+    def __init__(self): self.t = 1000.0
+    def __call__(self): return self.t
+    def sleep(self, s): self.t += s
+
+
+class Base(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.dir.cleanup)
+        self.home = Path(self.dir.name)
+        self.cfg = json.loads(SAMPLE.read_text())
+        self.write()
+        self.store = ConfigStore(self.home / "config.json")
+        self.mac, self.clock = FakeMac(), Clock()
+        self.run_ = Runner(self.store, self.mac, self.clock, self.clock.sleep)
+
+    def write(self):
+        (self.home / "config.json").write_text(json.dumps(self.cfg))
+
+    def set(self, bid, **kw):
+        next(b for b in self.cfg["buttons"] if b["id"] == bid).update(kw)
+        self.write()
+
+    def tap(self, bid, wait=5):
+        self.clock.t += wait
+        return self.run_.tap(bid)
+
+    def did(self, name): return [c for c in self.mac.calls if c[0] == name]
+
+
+class Config(Base):
+    def bad(self, change):
+        c = copy.deepcopy(self.cfg); change(c)
+        with self.assertRaises(ConfigError): validate(c)
+
+    def test_sample(self):
+        ready = [b["id"] for b in self.cfg["buttons"] if b["enabled"]]
+        self.assertEqual(ready, ["safari", "chatgpt", "edge"])
+
+    def test_rejects(self):
+        b = lambda c: c["buttons"][0]
+        self.bad(lambda c: c["buttons"].pop())
+        self.bad(lambda c: b(c).update(id="edge"))
+        self.bad(lambda c: b(c).update(target=None))
+        self.bad(lambda c: b(c).update(target={"type": "shell", "command": "x"}))
+        self.bad(lambda c: b(c).update(target={"type": "edge-tab", "url": "javascript:alert(1)"}))
+        self.bad(lambda c: b(c).update(target={"type": "edge-tab", "url": "https://a.com", "profile": "x --y"}))
+        self.bad(lambda c: b(c).update(target={"type": "app", "path": "--evil.app"}))
+        self.bad(lambda c: c.update(origins=["https://a.com/path"]))
+        self.bad(lambda c: c.update(origins=["*"]))
+
+    def test_reload_and_keep_last_good(self):
+        self.set("safari", label="Renamed")
+        self.assertEqual(self.store.button("safari")["label"], "Renamed")
+        (self.home / "config.json").write_text("{ broken")
+        self.assertEqual(self.store.button("safari")["label"], "Renamed")
+        self.assertTrue(self.store.error)
+
+
+class Apps(Base):
+    def test_launch_then_already(self):
+        self.assertEqual(self.tap("safari")["code"], "launched")
+        self.assertEqual(self.tap("safari")["code"], "already")
+        self.assertEqual(len(self.mac.apps[SAFARI]["windows"]), 1)
+        self.assertEqual(len(self.did("launch")), 1)
+
+    def test_behind_and_hidden(self):
+        self.mac.add(GPT, visible=False)
+        self.assertEqual(self.tap("chatgpt")["code"], "focused")
+        self.assertTrue(self.mac.apps[GPT]["visible"] and self.mac.apps[GPT]["frontmost"])
+
+    def test_minimized(self):
+        for front in (True, False):
+            self.mac.add(GPT, frontmost=front, windows=[self.mac.window(minimized=True)])
+            self.assertEqual(self.tap("chatgpt")["code"], "restored")
+            self.assertEqual(len(self.mac.apps[GPT]["windows"]), 1)
+
+    def test_other_space_makes_no_new_window(self):
+        self.mac.add(GPT, windows=[], elsewhere=[self.mac.window()])
+        self.assertEqual(self.tap("chatgpt")["code"], "focused")
+        self.assertEqual(len(self.mac.apps[GPT]["windows"]), 1)
+        self.assertFalse(self.did("launch"))
+
+    def test_running_without_windows(self):
+        self.mac.add(GPT, windows=[])
+        self.assertEqual(self.tap("chatgpt")["code"], "reopened")
+
+    def test_repeat_taps(self):
+        self.tap("safari")
+        self.assertEqual(self.run_.tap("safari")["code"], "repeat")
+        self.assertEqual(len(self.did("launch")), 1)
+
+    def test_parallel_taps(self):
+        real, slow = Runner(self.store, self.mac), self.mac.launch
+        self.mac.launch = lambda t: (time.sleep(.2), slow(t))
+        out = []
+        ts = [threading.Thread(target=lambda: out.append(real.tap("safari")["code"])) for _ in range(12)]
+        [t.start() for t in ts]; [t.join() for t in ts]
+        self.assertEqual(sorted(out), ["launched"] + ["repeat"] * 11)
+
+    def test_refusals(self):
+        for bad in ("nope", "", None, 7, ["safari"], "../x"):
+            self.assertEqual(self.tap(bad)["code"], "unknown_action")
+        self.assertEqual(self.tap("claude")["code"], "not_set_up")
+        self.mac.missing.add(SAFARI)
+        self.assertEqual(self.tap("safari")["code"], "invalid_target")
+        self.assertFalse(self.mac.calls)
+
+    def test_permission_denied_still_opens(self):
+        self.mac.denied = True
+        r = self.tap("safari")
+        self.assertEqual((r["ok"], r["code"]), (True, "limited"))
+        self.assertIn("Accessibility", r["warning"])
+
+    def test_error_text(self):
+        self.assertEqual(explain("error (-1743)").code, "permission")
+        self.assertEqual(explain("not allowed assistive access (-25211)").code, "permission")
+
+
+class Tabs(Base):
+    URL = "https://mail.example.com/inbox"
+
+    def setUp(self):
+        super().setUp()
+        self.set("gmail", enabled=True, target={"type": "edge-tab", "url": self.URL})
+
+    def test_match(self):
+        self.assertTrue(url_matches(self.URL + "/42?x=1", self.URL))
+        self.assertTrue(url_matches("https://a.com/x", "https://a.com"))
+        for u in ("https://mail.example.com.evil/inbox", "http://mail.example.com/inbox",
+                  "https://mail.example.com/inbox2", "about:blank", "https://[bad"):
+            self.assertFalse(url_matches(u, self.URL), u)
+
+    def test_reuse_across_windows(self):
+        self.mac.add(EDGE)
+        self.mac.tabs = [dict(window="w1", tab="1", url="https://a.com/"), dict(window="w2", tab="2", url=self.URL + "/9")]
+        self.assertEqual(self.tap("gmail")["code"], "tab_focused")
+        self.assertEqual(self.did("select"), [("select", "w2", "2")])
+        self.assertFalse(self.did("open"))
+
+    def test_missing_opens_once(self):
+        self.mac.add(EDGE)
+        self.assertEqual(self.tap("gmail")["code"], "tab_opened")
+        self.assertEqual(self.tap("gmail")["code"], "tab_focused")
+        self.assertEqual(len(self.mac.tabs), 1)
+
+    def test_login_redirect_opens_once(self):
+        self.mac.add(EDGE)
+        self.mac.redirect[self.URL] = "https://login.example.net/"
+        self.tap("gmail"); self.tap("gmail")
+        self.assertEqual(len(self.mac.tabs), 1)
+
+    def test_closed_edge_restores_first(self):
+        self.mac.restore = [dict(window="w1", tab="5", url=self.URL)]
+        self.assertEqual(self.tap("gmail")["code"], "tab_focused")
+        self.assertFalse(self.did("open"))
+
+    def test_profile_is_passed(self):
+        self.mac.add(EDGE)
+        self.set("gmail", target={"type": "edge-tab", "url": self.URL, "profile": "Profile 2"})
+        self.tap("gmail")
+        self.assertEqual(self.did("open"), [("open", self.URL, "Profile 2")])
+
+
+class Displays(Base):
+    def bring(self, **win):
+        self.set("chatgpt", target={"type": "app", "path": GPT, "window": "bring"})
+        self.mac.add(GPT, windows=[self.mac.window(**win)])
+        return self.tap("chatgpt"), self.mac.apps[GPT]["windows"][0]
+
+    def test_bring(self):
+        _, w = self.bring()
+        self.assertTrue(0 <= w["x"] and w["x"] + w["w"] <= 2560)
+
+    def test_fullscreen_stays(self):
+        r, _ = self.bring(fullscreen=True)
+        self.assertIn("Full-screen", r["warning"]); self.assertFalse(self.did("move"))
+
+    def test_follow_never_moves(self):
+        self.mac.add(GPT); self.tap("chatgpt")
+        self.assertFalse(self.did("move"))
+
+    def test_disconnected(self):
+        d, warn = pick_display(self.mac.screens[:1], {"prefer": "name", "name": "Center"})
+        self.assertEqual(d["name"], "Left"); self.assertTrue(warn)
+
+
+class Http(Base):
+    def setUp(self):
+        super().setUp()
+        self.auth = Auth(self.home)
+        self.srv = make_server(self.store, self.auth, Runner(self.store, self.mac), port=0)
+        threading.Thread(target=self.srv.serve_forever, daemon=True).start()
+        self.port = self.srv.server_address[1]
+        self.origin = "http://127.0.0.1:%d" % self.port
+        self.addCleanup(lambda: (self.srv.shutdown(), self.srv.server_close()))
+
+    def req(self, method, path, body=None, **over):
+        h = {"Origin": self.origin, "X-Control-Deck": "1", **{k.replace("_", "-"): v for k, v in over.items()}}
+        h = {k: v for k, v in h.items() if v is not None}
+        c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
+        c.request(method, path, None if body is None else body if isinstance(body, str) else json.dumps(body), h)
+        r = c.getresponse(); data = r.read(); c.close()
+        return r.status, data, r
+
+    def cookie(self):
+        s, _, r = self.req("POST", "/api/pair", {"code": self.auth.new_code()})
+        self.assertEqual(s, 200)
+        raw = r.getheader("Set-Cookie")
+        self.assertIn("HttpOnly", raw); self.assertIn("SameSite=Strict", raw)
+        return raw.split(";")[0]
+
+    def test_needs_pairing(self):
+        self.assertEqual(self.req("GET", "/api/state")[0], 401)
+        self.assertEqual(self.req("POST", "/api/tap", {"id": "safari"})[0], 401)
+        self.assertEqual(self.req("POST", "/api/tap", {"id": "safari"}, Cookie="deck=wrong")[0], 401)
+        self.assertFalse(self.mac.calls)
+
+    def test_paired_tap(self):
+        s, d, _ = self.req("POST", "/api/tap", {"id": "safari"}, Cookie=self.cookie())
+        self.assertEqual((s, json.loads(d)["code"]), (200, "launched"))
+
+    def test_origin_host_and_shape(self):
+        c = self.cookie()
+        t = lambda body={"id": "safari"}, **h: self.req("POST", "/api/tap", body, Cookie=c, **h)[0]
+        self.assertEqual(t(Origin="https://evil.example"), 403)
+        self.assertEqual(t(Origin=None), 403)
+        self.assertEqual(t(X_Control_Deck=None), 403)
+        self.assertEqual(t(Host="evil.example"), 403)
+        self.assertEqual(t({"id": "safari", "command": "x"}), 400)
+        self.assertEqual(t("not json"), 400)
+        self.assertEqual(t({"id": "x" * 5000}), 413)
+        self.assertEqual(t({"id": "rm-rf"}), 404)
+        self.assertFalse(self.mac.calls)
+
+    def test_code_once_expiry_and_lockout(self):
+        code = self.auth.new_code()
+        self.assertTrue(self.auth.pair(code[:4] + "-" + code[4:].lower()))
+        self.assertIsNone(self.auth.pair(code))
+        old = Auth(self.home, clock=lambda: time.time() - 301).new_code()
+        self.assertIsNone(self.auth.pair(old))
+        code = self.auth.new_code()
+        for _ in range(5): self.assertIsNone(self.auth.pair("WRONG"))
+        self.assertIsNone(self.auth.pair(code))
+
+    def test_revoke_and_storage(self):
+        c = self.cookie()
+        f = self.home / "devices.json"
+        self.assertNotIn(c.split("=", 1)[1], f.read_text())
+        self.assertEqual(os.stat(f).st_mode & 0o777, 0o600)
+        self.auth.revoke("all")
+        self.assertEqual(self.req("GET", "/api/state", Cookie=c)[0], 401)
+
+    def test_state_hides_targets_and_files(self):
+        _, d, _ = self.req("GET", "/api/state", Cookie=self.cookie())
+        self.assertEqual(len(json.loads(d)["buttons"]), 24)
+        self.assertNotIn(b"/Applications", d)
+        for p in ("/../config.sample.json", "/config.json", "/%2e%2e/deck"):
+            self.assertEqual(self.req("GET", p)[0], 404)
+
+
+if __name__ == "__main__":
+    unittest.main()

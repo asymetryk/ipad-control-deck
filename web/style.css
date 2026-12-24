@@ -1,0 +1,67 @@
+:root {
+  --ground: #131619; --key: #22272c; --key-top: #2b3137; --edge: #0b0d0f;
+  --text: #eef1f3; --quiet: #98a2ab; --good: #6fdca4; --bad: #ff8d80; --wait: #ffd06b;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+[hidden] { display: none !important; }
+html, body { height: 100%; margin: 0; overflow: hidden; background: var(--ground); }
+body {
+  display: flex; flex-direction: column; color: var(--text);
+  font: 500 17px/1.3 -apple-system, "SF Pro Text", system-ui, sans-serif;
+  padding: max(14px, env(safe-area-inset-top)) max(18px, env(safe-area-inset-right))
+           max(18px, env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left));
+  -webkit-user-select: none; user-select: none; overscroll-behavior: none;
+}
+header { flex: none; display: flex; justify-content: space-between; gap: 20px; height: 38px; padding: 0 4px; }
+header p { margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#status { flex: none; color: var(--quiet); }
+#status i { display: inline-block; width: 9px; height: 9px; margin-right: 9px; border-radius: 50%; background: var(--wait); }
+#status[data-state="online"] i { background: var(--good); }
+#status[data-state="offline"], #status[data-state="unpaired"] { color: var(--text); }
+#status[data-state="offline"] i { background: var(--bad); }
+#note { color: var(--text); text-align: right; }
+#note.bad { color: var(--bad); }
+
+#deck {
+  flex: 1; min-height: 0; display: grid; gap: clamp(8px, 1.25vw, 16px);
+  grid-template: repeat(4, minmax(0, 1fr)) / repeat(6, minmax(0, 1fr));
+}
+.key {
+  position: relative; min-width: 0; margin: 0; padding: 8px 6px; border: 0; border-radius: 18px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: clamp(6px, 1.3vh, 13px);
+  color: var(--text); font: inherit; touch-action: manipulation;
+  background: linear-gradient(var(--key-top), var(--key) 45%);
+  box-shadow: 0 3px 0 var(--edge); transition: transform .08s, background-color .15s, opacity .2s;
+}
+.key svg { width: clamp(26px, 5.6vh, 50px); height: clamp(26px, 5.6vh, 50px); color: var(--hue, #c3c9d1); fill: none;
+  stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.key b { font-weight: 600; max-width: 100%; text-align: center; line-height: 1.15; font-size: clamp(12px, 1.55vw, 18px); }
+.key small { font-size: clamp(11px, 1.15vw, 13px); line-height: 1; color: var(--quiet); }
+.key:active, .key.busy { transform: translateY(3px); box-shadow: 0 0 0 var(--edge); }
+.key:focus-visible { outline: 3px solid var(--text); outline-offset: 2px; }
+.key.empty { background: none; box-shadow: inset 0 0 0 1.5px #343b42; }
+.key.empty svg { color: #6c7780; }
+.key.empty b { color: var(--quiet); }
+.key.busy { box-shadow: inset 0 0 0 3px var(--hue); }
+.key.done { box-shadow: inset 0 0 0 3px var(--good); }
+.key.fail { box-shadow: inset 0 0 0 3px var(--bad); }
+.offline .key:not(.empty) { opacity: .42; }
+
+#pair { margin: auto; width: min(380px, 100%); }
+#pair h1 { margin: 0 0 8px; font-size: 28px; }
+#pair p { margin: 0 0 22px; color: var(--quiet); }
+#pair code { color: var(--text); font: 500 16px ui-monospace, Menlo, monospace; }
+#pair label { display: block; margin-bottom: 6px; }
+#pair input, #pair button { width: 100%; height: 56px; border: 0; border-radius: 12px; font: 600 20px ui-monospace, Menlo, monospace; }
+#pair input { padding: 0 16px; color: var(--text); background: var(--key); letter-spacing: .12em; text-transform: uppercase; -webkit-user-select: text; user-select: text; }
+#pair input::placeholder { color: #6c7780; }
+#pair input:focus { outline: 2px solid var(--good); }
+#pair #pair-error { min-height: 22px; margin: 8px 0; color: var(--bad); }
+#pair button { font-family: inherit; color: #0d1a13; background: var(--good); }
+
+@media (orientation: portrait) {
+  #deck { grid-template: repeat(6, minmax(0, 1fr)) / repeat(4, minmax(0, 1fr)); }
+  .key b { font-size: clamp(12px, 2.3vw, 18px); }
+}
+@media (prefers-reduced-motion: reduce) { .key { transition: none; } }

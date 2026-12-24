@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Control Deck</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Control Deck">
+<meta name="theme-color" content="#131619">
+<link rel="apple-touch-icon" href="/icon-180.png">
+<link rel="icon" href="/icon-180.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header>
+  <p id="status" role="status" data-state="connecting"><i></i><span>Connecting</span></p>
+  <p id="note" role="status" aria-live="polite"></p>
+</header>
+<main id="deck" aria-label="App buttons"></main>
+<form id="pair" hidden>
+  <h1>Pair this iPad</h1>
+  <p>On the Mac, run <code>./deck pair</code> and enter the code here.</p>
+  <label for="code">Pairing code</label>
+  <input id="code" name="code" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" maxlength="9" placeholder="XXXX-XXXX" required>
+  <p id="pair-error" role="alert"></p>
+  <button type="submit">Pair</button>
+</form>
+<script src="/icons.js"></script>
+<script src="/app.js"></script>
+</body>
+</html>

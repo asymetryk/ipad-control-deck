@@ -1,0 +1,276 @@
+{
+  "port": 8787,
+  "listen": "127.0.0.1",
+  "origins": [],
+  "display": {
+    "prefer": "center"
+  },
+  "buttons": [
+    {
+      "id": "safari",
+      "label": "Safari",
+      "icon": "globe",
+      "color": "#8fd3ff",
+      "enabled": true,
+      "target": {
+        "type": "app",
+        "path": "/Applications/Safari.app",
+        "window": "follow"
+      }
+    },
+    {
+      "id": "chatgpt",
+      "label": "ChatGPT",
+      "icon": "chat",
+      "color": "#7fe0b5",
+      "enabled": true,
+      "target": {
+        "type": "app",
+        "path": "/Applications/ChatGPT.app",
+        "window": "follow"
+      }
+    },
+    {
+      "id": "edge",
+      "label": "Edge",
+      "icon": "globe",
+      "color": "#6db5ff",
+      "enabled": true,
+      "target": {
+        "type": "app",
+        "path": "/Applications/Microsoft Edge.app",
+        "window": "follow"
+      }
+    },
+    {
+      "id": "claude",
+      "label": "Claude",
+      "icon": "spark",
+      "color": "#f0a27c",
+      "enabled": false,
+      "target": {
+        "type": "app",
+        "path": "/Applications/Claude.app",
+        "window": "follow"
+      }
+    },
+    {
+      "id": "gemini",
+      "label": "Gemini",
+      "icon": "gem",
+      "color": "#a9b4ff",
+      "enabled": false,
+      "target": {
+        "type": "app",
+        "path": "/Applications/Gemini.app",
+        "window": "follow"
+      }
+    },
+    {
+      "id": "cursor",
+      "label": "Cursor",
+      "icon": "code",
+      "color": "#d5d9de",
+      "enabled": false,
+      "target": {
+        "type": "app",
+        "path": "/Applications/Cursor.app",
+        "window": "follow"
+      }
+    },
+    {
+      "id": "mail",
+      "label": "Mail",
+      "icon": "mail",
+      "color": "#ff9ec4",
+      "enabled": false,
+      "target": {
+        "type": "app",
+        "path": "/System/Applications/Mail.app",
+        "window": "follow"
+      }
+    },
+    {
+      "id": "airtable",
+      "label": "Airtable",
+      "icon": "table",
+      "color": "#ffd166",
+      "enabled": false,
+      "target": {
+        "type": "edge-tab",
+        "url": "https://airtable.com/",
+        "match": [],
+        "profile": "",
+        "window": "follow"
+      }
+    },
+    {
+      "id": "gmail",
+      "label": "Gmail",
+      "icon": "mail",
+      "color": "#ff8f86",
+      "enabled": false,
+      "target": {
+        "type": "edge-tab",
+        "url": "https://mail.google.com/mail/u/0/",
+        "match": [],
+        "profile": "",
+        "window": "follow"
+      }
+    },
+    {
+      "id": "calendar",
+      "label": "Calendar",
+      "icon": "calendar",
+      "color": "#7fb8ff",
+      "enabled": false,
+      "target": {
+        "type": "edge-tab",
+        "url": "https://calendar.google.com/calendar",
+        "match": [],
+        "profile": "",
+        "window": "follow"
+      }
+    },
+    {
+      "id": "finder",
+      "label": "Finder",
+      "icon": "folder",
+      "color": "#79c7ff",
+      "enabled": false,
+      "target": {
+        "type": "app",
+        "bundleId": "com.apple.finder",
+        "window": "follow"
+      }
+    },
+    {
+      "id": "terminal",
+      "label": "Terminal",
+      "icon": "terminal",
+      "color": "#b7e08a",
+      "enabled": false,
+      "target": {
+        "type": "app",
+        "path": "/System/Applications/Utilities/Terminal.app",
+        "window": "follow"
+      }
+    },
+    {
+      "id": "teams",
+      "label": "Teams",
+      "icon": "people",
+      "color": "#a9a6ff",
+      "enabled": false,
+      "target": {
+        "type": "app",
+        "path": "/Applications/Microsoft Teams.app",
+        "window": "follow"
+      }
+    },
+    {
+      "id": "notes",
+      "label": "Notes",
+      "icon": "note",
+      "color": "#ffe08a",
+      "enabled": false,
+      "target": {
+        "type": "app",
+        "path": "/System/Applications/Notes.app",
+        "window": "follow"
+      }
+    },
+    {
+      "id": "music",
+      "label": "Music",
+      "icon": "music",
+      "color": "#ff94a8",
+      "enabled": false,
+      "target": {
+        "type": "app",
+        "path": "/System/Applications/Music.app",
+        "window": "follow"
+      }
+    },
+    {
+      "id": "settings",
+      "label": "Settings",
+      "icon": "sliders",
+      "color": "#c3c9d1",
+      "enabled": false,
+      "target": {
+        "type": "app",
+        "path": "/System/Applications/System Settings.app",
+        "window": "follow"
+      }
+    },
+    {
+      "id": "messages",
+      "label": "Messages",
+      "icon": "chat",
+      "color": "#8be0d4",
+      "enabled": false,
+      "target": {
+        "type": "app",
+        "path": "/System/Applications/Messages.app",
+        "window": "follow"
+      }
+    },
+    {
+      "id": "files",
+      "label": "Documents",
+      "icon": "folder",
+      "color": "#86a8ff",
+      "enabled": false,
+      "target": null
+    },
+    {
+      "id": "left",
+      "label": "Left",
+      "icon": "left",
+      "color": "#c3c9d1",
+      "enabled": false,
+      "target": null
+    },
+    {
+      "id": "right",
+      "label": "Right",
+      "icon": "right",
+      "color": "#c3c9d1",
+      "enabled": false,
+      "target": null
+    },
+    {
+      "id": "maximize",
+      "label": "Maximize",
+      "icon": "maximize",
+      "color": "#c3c9d1",
+      "enabled": false,
+      "target": null
+    },
+    {
+      "id": "center-monitor",
+      "label": "Center Monitor",
+      "icon": "monitor",
+      "color": "#c3c9d1",
+      "enabled": false,
+      "target": null
+    },
+    {
+      "id": "arrange",
+      "label": "Arrange",
+      "icon": "grid",
+      "color": "#c3c9d1",
+      "enabled": false,
+      "target": null
+    },
+    {
+      "id": "more",
+      "label": "More",
+      "icon": "more",
+      "color": "#c3c9d1",
+      "enabled": false,
+      "target": null
+    }
+  ]
+}

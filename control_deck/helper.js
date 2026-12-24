@@ -1,0 +1,105 @@
+// JXA (osascript -l JavaScript). Takes one JSON argument, returns JSON.
+// Every operation is fixed here; nothing from the iPad is ever run as code.
+function run(argv) {
+  var a = JSON.parse(argv[0]);
+  return JSON.stringify(OPS[a.op](a));
+}
+
+function proc(id) {
+  var ps = Application('System Events').applicationProcesses.whose({ bundleIdentifier: id })();
+  return ps.length ? ps[0] : null;
+}
+
+function attr(w, name) {
+  try { return w.attributes.byName(name).value(); } catch (e) { return null; }
+}
+
+function windowsOf(p) {
+  return p.windows().filter(function (w) {
+    var s = attr(w, 'AXSubrole');
+    return s === 'AXStandardWindow' || s === null;
+  });
+}
+
+var OPS = {
+  state: function (a) {
+    var p = proc(a.bundleId);
+    if (!p) return { running: false, frontmost: false, visible: false, windows: [] };
+    return {
+      running: true, frontmost: p.frontmost(), visible: p.visible(),
+      windows: windowsOf(p).map(function (w) {
+        var pos = w.position(), size = w.size();
+        return { minimized: attr(w, 'AXMinimized') === true, fullscreen: attr(w, 'AXFullScreen') === true,
+                 x: pos[0], y: pos[1], w: size[0], h: size[1] };
+      })
+    };
+  },
+
+  focus: function (a) {
+    var p = proc(a.bundleId);
+    if (!p) return { ok: false };
+    p.visible = true;
+    p.frontmost = true;
+    return { ok: true };
+  },
+
+  unminimize: function (a) {
+    var p = proc(a.bundleId), ws = p ? windowsOf(p) : [];
+    for (var i = 0; i < ws.length; i++) {
+      if (attr(ws[i], 'AXMinimized') === true) {
+        ws[i].attributes.byName('AXMinimized').value = false;
+        return { ok: true };
+      }
+    }
+    return { ok: false };
+  },
+
+  // Moves the front, normal window. Full-screen and minimized windows are left alone.
+  move: function (a) {
+    var p = proc(a.bundleId), ws = p ? windowsOf(p) : [];
+    ws = ws.filter(function (w) { return attr(w, 'AXMinimized') !== true; });
+    if (!ws.length || attr(ws[0], 'AXFullScreen') === true) return { ok: false };
+    ws[0].position = [a.x, a.y];
+    ws[0].size = [a.w, a.h];
+    ws[0].position = [a.x, a.y];
+    return { ok: true };
+  },
+
+  // AppKit measures from the bottom left of the main display; windows use top left.
+  displays: function () {
+    ObjC.import('AppKit');
+    var s = $.NSScreen.screens, out = [], base = s.objectAtIndex(0).frame.size.height;
+    for (var i = 0; i < s.count; i++) {
+      var d = s.objectAtIndex(i), v = d.visibleFrame;
+      out.push({ name: ObjC.unwrap(d.localizedName), main: i === 0, x: v.origin.x,
+                 y: base - v.origin.y - v.size.height, w: v.size.width, h: v.size.height });
+    }
+    return out;
+  },
+
+  edgeTabs: function () {
+    var app = Application('com.microsoft.edgemac');
+    if (!app.running()) return { running: false, tabs: [] };
+    var tabs = [];
+    app.windows().forEach(function (w) {
+      if (w.mode() !== 'normal') return;
+      var ids = w.tabs.id(), urls = w.tabs.url(), win = w.id();
+      ids.forEach(function (id, i) { tabs.push({ window: String(win), tab: String(id), url: urls[i] || '' }); });
+    });
+    return { running: true, tabs: tabs };
+  },
+
+  edgeSelect: function (a) {
+    var ws = Application('com.microsoft.edgemac').windows();
+    for (var i = 0; i < ws.length; i++) {
+      if (String(ws[i].id()) !== a.window) continue;
+      var n = ws[i].tabs.id().map(String).indexOf(a.tab);
+      if (n < 0) return { ok: false };
+      ws[i].activeTabIndex = n + 1;
+      if (ws[i].minimized()) ws[i].minimized = false;
+      ws[i].index = 1;
+      return { ok: true };
+    }
+    return { ok: false };
+  }
+};

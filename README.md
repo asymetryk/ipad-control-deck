@@ -1,0 +1,94 @@
+# iPad Control Deck for Mac
+
+Twenty-four fixed buttons on an iPad. One tap opens an app on the Mac or brings it forward.
+No paid software, no App Store, no packages to install. It needs Python 3.9 or later, which comes with Xcode.
+
+**Status: early.** It runs on one Mac and one iPad so far. Simulated tests pass, and part of the
+[hardware checklist](docs/CHECKLIST.md) has been checked on real devices. See [test results](docs/TEST-RESULTS.md).
+
+![The deck on an iPad in landscape](docs/screenshots/deck.png)
+
+The sample config turns on Safari, ChatGPT and Edge. Fourteen more buttons have suggested targets and only need
+switching on. The rest say "Not set up".
+
+## Set up
+
+On the Mac, in this folder:
+
+1. `./deck doctor` checks the setup. Approve the permission prompts, then run it again until the permission lines say `ok`.
+2. `./deck tap safari` presses the button from the Mac. Try `chatgpt` and `edge` too.
+3. `./deck tailscale` shares it privately over your tailnet and prints the iPad address. It uses port 8443.
+   If another share already has that port, add `"tailscalePort": 8444` to the config and run it again.
+4. `./deck install` starts it now and at every login.
+5. `./deck pair` prints a one-time code. It lasts five minutes.
+
+On the iPad, with Tailscale on:
+
+1. Open the address in Safari. Tap Share, then Add to Home Screen.
+2. Open Control Deck **from the Home Screen** and enter the code there. Safari and the Home Screen app keep separate sign-ins.
+
+To look at it without touching any apps, run `./deck start --demo`.
+
+| Pairing | Portrait |
+|---|---|
+| ![Pairing screen](docs/screenshots/pair.png) | ![Portrait layout](docs/screenshots/portrait.png) |
+
+### Permissions
+
+macOS gives permission to the program that runs the helper. Terminal and the login item may each ask once,
+and the login item may appear as `python3`. In System Settings > Privacy & Security:
+
+- **Accessibility**: restore minimized windows, detect other Spaces, move windows
+- **Automation**: System Events, and Microsoft Edge for tab buttons
+
+Without them a tap still opens the app, and the iPad says that control is limited.
+
+## Change the buttons
+
+Edit `~/.config/control-deck/config.json`. Changes appear within about five seconds.
+If the file has a mistake, the last good version stays in use. Buttons with a suggested target only
+need `"enabled": true`.
+
+| Target | Example |
+|---|---|
+| App | `{"type": "app", "path": "/Applications/Claude.app"}` or `{"type": "app", "bundleId": "com.apple.finder"}` |
+| Installed web app | `{"type": "webapp", "path": "~/Applications/Edge Apps.localized/Name.app"}` |
+| Edge tab | `{"type": "edge-tab", "url": "https://airtable.com/", "match": [], "profile": "Profile 1"}` |
+
+- `window`: `"follow"` goes to the window wherever it is. `"bring"` moves a normal window to the preferred display.
+- `match`: extra address prefixes that count as the same page, for sites that redirect.
+- `profile`: Edge's folder name, shown under "Profile path" at `edge://version`.
+- `display` (top level): `{"prefer": "center"}`, `{"prefer": "main"}` or `{"prefer": "name", "name": "DELL U2723QE"}`.
+  With two displays, center means the main one. If a named display is unplugged, it falls back and says so.
+
+## Limits
+
+- **Spaces.** Apple has no public way to switch Spaces. Turn on System Settings > Desktop & Dock > Mission Control >
+  "When switching to an application, switch to a Space with open windows for the application".
+- **Full screen.** Full-screen windows can be focused but not moved.
+- **Edge profiles.** Edge does not say which profile a tab belongs to. The profile is used when opening a new tab,
+  but an existing match in another profile is accepted.
+- **Edge private windows** are ignored.
+- **Redirects.** A new tab that lands on another address is remembered for ten minutes. After that, add the address to `match`.
+
+## Security
+
+- The helper listens only on the Mac itself. Tailscale Serve adds HTTPS for your own tailnet. Never use Tailscale Funnel with it.
+- Every tap needs a paired device, the right address and a button ID from the config. The iPad cannot send commands, paths or URLs.
+- Device keys are stored on the Mac as hashes. `./deck devices` lists them and `./deck revoke ID` removes one.
+- Taps are never saved up while the Mac is offline.
+
+## Remove
+
+`./deck uninstall --all` removes the login item, settings, pairings, log and private share. Then delete this folder,
+delete the iPad icon, and remove the permissions in Privacy & Security.
+
+## Tests
+
+- `python3 -m unittest tests/test_deck.py` uses a pretend Mac.
+- `node tests/helper_mock.js` runs the macOS script against mock objects.
+- `python3 tests/browser_check.py` walks through the web app in demo mode. It needs Playwright.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
