@@ -140,6 +140,24 @@ var OPS = {
     return { running: true, tabs: tabs };
   },
 
+  // Raises the front-most Edge window whose title ends with the profile name, as in "... - Microsoft Edge - Work".
+  // Accessibility lists windows front to back, so the first match is the one used last.
+  edgeProfile: function (a) {
+    var p = proc('com.microsoft.edgemac'), ws = p ? windowsOf(p) : [], tail = ' - ' + a.name;
+    for (var pass = 0; pass < 2; pass++) {       // open windows first, then minimized ones
+      for (var i = 0; i < ws.length; i++) {
+        var t = ws[i].title() || '', min = attr(ws[i], 'AXMinimized') === true;
+        if (t.slice(-tail.length) !== tail || min !== (pass === 1)) continue;
+        if (min) ws[i].attributes.byName('AXMinimized').value = false;
+        ws[i].actions.byName('AXRaise').perform();
+        p.visible = true;
+        p.frontmost = true;
+        return { ok: true };
+      }
+    }
+    return { ok: false };
+  },
+
   edgeSelect: function (a) {
     var ws = Application('com.microsoft.edgemac').windows();
     for (var i = 0; i < ws.length; i++) {

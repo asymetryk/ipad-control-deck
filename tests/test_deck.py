@@ -219,6 +219,26 @@ class Tabs(Base):
         self.assertEqual(self.did("open"), [("open", self.URL, "Profile 2")])
 
 
+class Profiles(Base):
+    def go(self, **target):
+        self.set("edge", target=dict({"type": "edge-profile"}, **target))
+        return self.tap("edge")
+
+    def test_focus_open_or_refuse(self):
+        self.mac.profiles = {"Work"}
+        self.assertEqual(self.go(name="Work")["code"], "focused")
+        r = self.go(name="Personal")
+        self.assertEqual((r["ok"], r["code"]), (False, "no_window"))
+        self.assertEqual(self.go(name="Personal", profile="Profile 1")["code"], "launched")
+        self.assertEqual(self.mac.calls[-1], ("open_profile", "Profile 1"))
+
+    def test_bad_names(self):
+        for bad in ({}, {"name": ""}, {"name": "a/b"}, {"name": "Work", "profile": "../x"}, {"name": 3}):
+            c = copy.deepcopy(self.cfg)
+            c["buttons"][0]["target"] = dict({"type": "edge-profile"}, **bad)
+            with self.assertRaises(ConfigError, msg=str(bad)): validate(c)
+
+
 class Displays(Base):
     def bring(self, **win):
         self.set("chatgpt", target={"type": "app", "path": GPT, "window": "bring"})

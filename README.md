@@ -58,6 +58,7 @@ need `"enabled": true`.
 | App | `{"type": "app", "path": "/Applications/Claude.app"}` or `{"type": "app", "bundleId": "com.apple.finder"}` |
 | Installed web app | `{"type": "webapp", "path": "~/Applications/Edge Apps.localized/Name.app"}` |
 | Edge tab | `{"type": "edge-tab", "url": "https://airtable.com/", "match": [], "profile": "Profile 1"}` |
+| Edge profile | `{"type": "edge-profile", "name": "Work"}`. Add `"profile": "Profile 1"` to open a window when none is open |
 | Window | `{"type": "window", "action": "left"}`. Also `right`, `maximize` and `center` |
 | Keys | `{"type": "keys", "keys": "cmd+space"}`. A lone modifier works too: `{"type": "keys", "keys": "fn", "presses": 2}` |
 
@@ -77,6 +78,8 @@ need `"enabled": true`.
 - `keepAwake` (top level): the iPad screen stays on while the deck is showing. Set it to `false` to let it sleep.
   The top of the deck says "Screen stays on" when the browser agreed and "Screen may sleep" when it did not.
   Safari only allows this on recent iPadOS, and not in Low Power Mode. Otherwise set Auto-Lock to Never on the iPad.
+- Edge profile buttons bring forward the Edge window you last used in that profile. `name` is what Edge shows at the
+  end of its window titles, such as `Work` or `Personal`. They need Accessibility.
 - `match`: extra address prefixes that count as the same page, for sites that redirect.
 - `profile`: Edge's folder name, shown under "Profile path" at `edge://version`.
 - `display` (top level): `{"prefer": "center"}`, `{"prefer": "main"}` or `{"prefer": "name", "name": "DELL U2723QE"}`.

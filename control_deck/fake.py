@@ -13,6 +13,7 @@ class FakeMac:
         self.denied = False
         self.redirect = {}
         self.restore = []
+        self.profiles = set()
         self.next_id = 1
         self.screens = [dict(name="Left", main=False, x=-1920, y=0, w=1920, h=1055),
                         dict(name="Center", main=True, x=0, y=25, w=2560, h=1390),
@@ -89,6 +90,14 @@ class FakeMac:
                 ws = [w for w in a["windows"] if not w["minimized"]]
                 return dict(bundleId=bid, window=dict(ws[0]) if ws else None)
         return dict(bundleId=None, window=None)
+
+    def edge_profile(self, name):
+        self._gate()
+        self.calls.append(("profile", name))
+        return name in self.profiles
+
+    def open_edge_profile(self, profile):
+        self.calls.append(("open_profile", profile))
 
     def keys(self, mods, key, presses=1):
         self._gate()

@@ -67,6 +67,9 @@ class Mac:
         else:
             self._open("-b", EDGE, url)
 
+    def open_edge_profile(self, profile):
+        self._open("-n", "-b", EDGE, "--args", "--profile-directory=" + profile)
+
     def icon(self, target, size=256):
         """The app's own icon as PNG bytes, or None."""
         fd, out = tempfile.mkstemp(suffix=".png")
@@ -95,4 +98,5 @@ class Mac:
     def keys(self, mods, key, presses=1): return self._script("keys", mods=mods, key=key, presses=presses)["ok"]
     def displays(self): return self._script("displays")
     def edge_tabs(self): return self._script("edgeTabs")
+    def edge_profile(self, name): return self._script("edgeProfile", name=name)["ok"]
     def edge_select(self, window, tab): return self._script("edgeSelect", window=window, tab=tab)["ok"]

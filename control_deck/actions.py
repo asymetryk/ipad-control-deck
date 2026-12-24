@@ -86,6 +86,8 @@ class Runner:
             mods, key = parse_keys(target["keys"])
             self.mac.keys(mods, key, target.get("presses", 1))
             return {"ok": True, "code": "sent", "message": button["label"], "warning": ""}
+        if target["type"] == "edge-profile":
+            return {"ok": True, "code": self._edge_profile(target), "message": button["label"], "warning": ""}
         if target["type"] == "edge-tab":
             code, bundle = self._edge_tab(button["id"], target), EDGE
         else:
@@ -162,6 +164,15 @@ class Runner:
             self.opened[bid] = (new[-1]["tab"], self.clock())
         self.mac.focus(EDGE)
         return "tab_opened"
+
+    def _edge_profile(self, target):
+        """Brings forward the most recent Edge window of one profile. Edge names the profile in the window title."""
+        if self.mac.edge_profile(target["name"]):
+            return "focused"
+        if not target.get("profile"):
+            raise MacError("no_window", "No Edge window is open for " + target["name"])
+        self.mac.open_edge_profile(target["profile"])
+        return "launched"
 
     def _settled_tabs(self):
         last, end = -1, self.clock() + 10

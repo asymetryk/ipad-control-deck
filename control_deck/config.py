@@ -10,7 +10,7 @@ from urllib.parse import urlsplit
 HOME = Path(os.environ.get("CONTROL_DECK_HOME", "~/.config/control-deck")).expanduser()
 SAMPLE = Path(__file__).resolve().parent.parent / "config.sample.json"
 GRID = {"columns": 6, "rows": 4}
-TYPES = ("app", "webapp", "edge-tab", "window", "keys")
+TYPES = ("app", "webapp", "edge-tab", "edge-profile", "window", "keys")
 WINDOW_ACTIONS = ("left", "right", "maximize", "center")
 ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,39}$")
 PROFILE_RE = re.compile(r"^[A-Za-z0-9 _.]{1,60}$")
@@ -70,6 +70,13 @@ def check_target(target, where):
     if kind == "window":
         _need(target.get("action") in WINDOW_ACTIONS,
               f"{where}: action must be one of {', '.join(WINDOW_ACTIONS)}")
+        return
+    if kind == "edge-profile":
+        name, profile = target.get("name"), target.get("profile", "")
+        _need(isinstance(name, str) and PROFILE_RE.match(name),
+              f"{where}: name must be the profile name Edge shows at the end of its window titles")
+        _need(profile == "" or (isinstance(profile, str) and PROFILE_RE.match(profile)),
+              f"{where}: profile must be an Edge profile folder name such as 'Profile 1'")
         return
     if kind == "keys":
         try:
@@ -215,6 +222,8 @@ def image_source(b):
     t = b.get("target") or {}
     if t.get("type") in ("app", "webapp") and b.get("appIcon", True):
         return "app:" + (t.get("path") or t.get("bundleId"))
+    if t.get("type") == "edge-profile" and b.get("appIcon", True):
+        return "app:com.microsoft.edgemac"
     return ""
 
 
