@@ -21,7 +21,7 @@
     {"id": "notes", "label": "Notes", "icon": "note", "color": "#f2b866", "enabled": false, "target": {"type": "app", "path": "/System/Applications/Notes.app", "window": "follow"}},
     {"id": "music", "label": "Music", "icon": "music", "color": "#f2b866", "enabled": false, "target": {"type": "app", "path": "/System/Applications/Music.app", "window": "follow"}},
     {"id": "settings", "label": "Settings", "icon": "sliders", "color": "#f2b866", "enabled": false, "target": {"type": "app", "path": "/System/Applications/System Settings.app", "window": "follow"}},
-    {"id": "files", "label": "Documents", "icon": "folder", "color": "#f2b866", "enabled": false, "target": null},
+    {"id": "files", "label": "Documents", "icon": "folder", "color": "#f2b866", "enabled": false, "target": {"type": "folder", "path": "~/Documents"}},
     {"id": "left", "label": "Left", "icon": "left", "color": "#9aa5b1", "enabled": false, "target": {"type": "window", "action": "left"}},
     {"id": "right", "label": "Right", "icon": "right", "color": "#9aa5b1", "enabled": false, "target": {"type": "window", "action": "right"}},
     {"id": "maximize", "label": "Maximize", "icon": "maximize", "color": "#9aa5b1", "enabled": false, "target": {"type": "window", "action": "maximize"}},

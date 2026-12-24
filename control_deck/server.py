@@ -59,7 +59,7 @@ class Icons:
                 return None
             return data if data[:8] == b"\x89PNG\r\n\x1a\n" and len(data) <= 2_000_000 else None
         app = src[4:]
-        return self.mac.icon({"path": app} if app.endswith(".app") else {"bundleId": app})
+        return self.mac.icon({"path": app} if app[0] in "/~" else {"bundleId": app})
 
 
 def make_server(store, auth, runner, port=None):

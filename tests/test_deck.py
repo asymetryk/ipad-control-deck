@@ -271,6 +271,19 @@ class Profiles(Base):
             with self.assertRaises(ConfigError, msg=str(bad)): validate(c)
 
 
+class Folders(Base):
+    def test_open_missing_and_bad(self):
+        self.set("files", enabled=True, target={"type": "folder", "path": "~/Downloads"})
+        self.assertEqual(self.tap("files")["code"], "opened")
+        self.assertEqual(self.mac.calls[-1], ("folder", "~/Downloads"))
+        self.mac.missing.add("~/Downloads")
+        self.assertEqual(self.tap("files")["code"], "invalid_target")
+        for bad in ({}, {"path": "Downloads"}, {"path": "~"}, {"path": 3}, {"path": "/x\ny"}):
+            c = copy.deepcopy(self.cfg)
+            c["buttons"][0]["target"] = dict({"type": "folder"}, **bad)
+            with self.assertRaises(ConfigError, msg=str(bad)): validate(c)
+
+
 class Displays(Base):
     def bring(self, **win):
         self.set("chatgpt", target={"type": "app", "path": GPT, "window": "bring"})

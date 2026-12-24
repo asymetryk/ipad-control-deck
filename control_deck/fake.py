@@ -91,6 +91,11 @@ class FakeMac:
                 return dict(bundleId=bid, window=dict(ws[0]) if ws else None)
         return dict(bundleId=None, window=None)
 
+    def open_folder(self, path):
+        if path in self.missing:
+            raise MacError("invalid_target", "Folder not found on the Mac. Check its path")
+        self.calls.append(("folder", path))
+
     def edge_profile(self, name):
         self._gate()
         self.calls.append(("profile", name))

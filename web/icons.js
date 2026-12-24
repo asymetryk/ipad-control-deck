@@ -33,5 +33,6 @@ const ICONS = {
   copy: '<rect x="8.5" y="8.5" width="12" height="12" rx="2"/><path d="M15.5 5.5v-1a1.5 1.5 0 0 0-1.5-1.5H5A1.5 1.5 0 0 0 3.5 4.5V13.5A1.5 1.5 0 0 0 5 15h1"/>',
   paste: '<rect x="5" y="5" width="14" height="16" rx="2"/><rect x="9" y="3" width="6" height="4" rx="1"/><path d="M9 12h6M9 16h4"/>',
   minimize: '<rect x="3" y="4.5" width="18" height="15" rx="2"/><path d="M8 15h8"/>',
+  lock: '<rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5M12 14.5v2"/>',
   square: '<rect x="4.500" y="4.500" width="15" height="15" rx="3"/>'
 };

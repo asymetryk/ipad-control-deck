@@ -67,6 +67,13 @@ class Mac:
         else:
             self._open("-b", EDGE, url)
 
+    def open_folder(self, path):
+        """Shows a folder in Finder. Anything that is not a folder is refused, so this never runs a file."""
+        full = Path(path).expanduser()
+        if not full.is_dir():
+            raise MacError("invalid_target", "Folder not found on the Mac. Check its path")
+        self._open(str(full))
+
     def open_edge_profile(self, profile):
         self._open("-n", "-b", EDGE, "--args", "--profile-directory=" + profile)
 

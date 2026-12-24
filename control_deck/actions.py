@@ -86,6 +86,9 @@ class Runner:
             mods, key = parse_keys(target["keys"])
             self.mac.keys(mods, key, target.get("presses", 1))
             return {"ok": True, "code": "sent", "message": button["label"], "warning": ""}
+        if target["type"] == "folder":
+            self.mac.open_folder(target["path"])
+            return {"ok": True, "code": "opened", "message": button["label"], "warning": ""}
         if target["type"] == "edge-profile":
             return {"ok": True, "code": self._edge_profile(target), "message": button["label"], "warning": ""}
         if target["type"] == "edge-tab":

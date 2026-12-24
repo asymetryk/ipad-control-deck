@@ -9,7 +9,7 @@ No paid software, no App Store, no packages to install. It needs Python 3.9 or l
 
 ![The deck on an iPad in landscape](docs/screenshots/deck.png)
 
-The sample config turns on Safari, ChatGPT and Edge. Nineteen more buttons have suggested targets and only need
+The sample config turns on Safari, ChatGPT and Edge. Twenty more buttons have suggested targets and only need
 switching on. The rest say "Not set up".
 
 ## Set up
@@ -58,6 +58,7 @@ need `"enabled": true`.
 | App | `{"type": "app", "path": "/Applications/Claude.app"}` or `{"type": "app", "bundleId": "com.apple.finder"}` |
 | Installed web app | `{"type": "webapp", "path": "~/Applications/Edge Apps.localized/Name.app"}` |
 | Edge tab | `{"type": "edge-tab", "url": "https://airtable.com/", "match": [], "profile": "Profile 1"}` |
+| Folder | `{"type": "folder", "path": "~/Downloads"}`. Shows the folder in Finder |
 | Edge profile | `{"type": "edge-profile", "name": "Work"}`. Add `"profile": "Profile 1"` to open a window when none is open |
 | Window | `{"type": "window", "action": "left"}`. Also `right`, `maximize` and `center` |
 | Keys | `{"type": "keys", "keys": "cmd+space"}`. A lone modifier works too: `{"type": "keys", "keys": "fn", "presses": 2}` |

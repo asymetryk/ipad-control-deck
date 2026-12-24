@@ -5,7 +5,7 @@ Run on Linux with a pretend Mac on 2026-12-23. The unit tests and the helper moc
 
 | Check | Result |
 |---|---|
-| `python3 -m unittest tests/test_deck.py` | 45 of 45. Config, grid sizes, pages, Edge profiles, colours, launch, focus, restore, repeat and parallel taps, tab reuse, displays, window buttons, key buttons, permission denial, pairing, unauthorized taps |
+| `python3 -m unittest tests/test_deck.py` | 46 of 46. Config, grid sizes, pages, folders, Edge profiles, colours, launch, focus, restore, repeat and parallel taps, tab reuse, displays, window buttons, key buttons, permission denial, pairing, unauthorized taps |
 | `node tests/helper_mock.js` | Passed. The macOS script against mock objects |
 | `python3 tests/browser_check.py` | Passed in Chromium with touch at iPad size. Pairing, taps, offline, reload while offline, reconnect, landscape and portrait |
 
