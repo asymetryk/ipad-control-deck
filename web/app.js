@@ -68,11 +68,18 @@ function draw(buttons, grid) {
     let art = svg;
     if (b.image) {
       // The app's own icon, sent by the Mac. If it cannot load, the drawn icon takes its place.
+      // A failed load (the Mac restarting, a network blip) is tried again, slower each time.
+      const src = '/icon/' + b.id + '.png?v=' + encodeURIComponent(b.image);
+      let tries = 0;
       art = document.createElement('img');
       art.alt = '';
       art.draggable = false;
-      art.addEventListener('error', () => art.replaceWith(svg));
-      art.src = '/icon/' + b.id + '.png?v=' + encodeURIComponent(b.image);
+      art.addEventListener('load', () => { if (svg.isConnected) svg.replaceWith(art); });
+      art.addEventListener('error', () => {
+        if (art.isConnected) art.replaceWith(svg);
+        if (el.isConnected && tries < 6) setTimeout(() => { art.src = src + '&try=' + tries; }, 3000 * 2 ** tries++);
+      });
+      art.src = src;
     }
     const label = document.createElement('b');
     label.textContent = b.label;
