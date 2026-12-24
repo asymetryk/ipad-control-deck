@@ -42,6 +42,26 @@ def pick_display(displays, pref):
     return main, warning
 
 
+def screen_at(displays, where):
+    """The display that sits `where` around the main one, or None. The nearest one wins."""
+    main = next((d for d in displays if d["main"]), displays[0])
+    if where == "main":
+        return main
+
+    def side(d):
+        cx, cy = d["x"] + d["w"] / 2, d["y"] + d["h"] / 2
+        v = "upper" if cy < main["y"] else "lower" if cy >= main["y"] + main["h"] else ""
+        h = "left" if cx < main["x"] else "right" if cx >= main["x"] + main["w"] else ""
+        return "-".join(p for p in (v, h) if p)
+
+    def gap(d):
+        return (abs(d["x"] + d["w"] / 2 - main["x"] - main["w"] / 2)
+                + abs(d["y"] + d["h"] / 2 - main["y"] - main["h"] / 2))
+
+    found = sorted((d for d in displays if d is not main and side(d) == where), key=gap)
+    return found[0] if found else None
+
+
 class Runner:
     REPEAT = 1.0          # taps on the same button inside this window count as one
     REMEMBER = 600        # how long a redirected tab is still treated as "ours"
@@ -80,7 +100,7 @@ class Runner:
     def _go(self, button):
         target = button["target"]
         if target["type"] == "window":
-            warning = self._window(target["action"])
+            warning = self._window(target["action"], target.get("screen"))
             return {"ok": True, "code": "moved", "message": button["label"], "warning": warning}
         if target["type"] == "keys":
             mods, key = parse_keys(target["keys"])
@@ -187,7 +207,7 @@ class Runner:
             last = n
             self.sleep(0.5)
 
-    def _window(self, action):
+    def _window(self, action, screen=None):
         """Moves the front window of whatever app is in front on the Mac."""
         front = self.mac.front()
         w = front.get("window")
@@ -197,7 +217,12 @@ class Runner:
             raise MacError("fullscreen", "Full-screen windows cannot be moved")
         displays = self.mac.displays()
         warning = ""
-        if action == "center":
+        if action == "screen":
+            d = screen_at(displays, screen)
+            if not d:
+                raise MacError("no_display", "No display is connected at " + screen.replace("-", " "))
+            box = dict(x=d["x"], y=d["y"], w=d["w"], h=d["h"])
+        elif action == "center":
             d, warning = pick_display(displays, self.store.get().get("display", {"prefer": "center"}))
             nw, nh = min(w["w"], d["w"]), min(w["h"], d["h"])
             box = dict(x=d["x"] + (d["w"] - nw) / 2, y=d["y"] + (d["h"] - nh) / 2, w=nw, h=nh)

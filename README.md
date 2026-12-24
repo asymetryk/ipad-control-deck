@@ -66,6 +66,9 @@ need `"enabled": true`.
 - `window`: `"follow"` goes to the window wherever it is. `"bring"` moves a normal window to the preferred display.
 - Window buttons act on the front window of whatever app is in front on the Mac. `left`, `right` and `maximize`
   fill half or all of the display the window is on. `center` moves it to the preferred display at the same size.
+  `{"type": "window", "action": "screen", "screen": "upper-left"}` sends it to one display and fills it. Displays
+  are named by where they sit around the main one in System Settings: `main`, `left`, `right`, `upper`, `lower`,
+  `upper-left`, `upper-right`, `lower-left` or `lower-right`.
 - Key buttons press one fixed shortcut on the Mac, as the keyboard would, so they act on whatever is in front.
   Use `cmd`, `shift`, `option`, `ctrl` and `fn` with at most one other key: a letter, a digit, `space`, `return`,
   `tab`, `escape`, `delete`, an arrow or `f1` to `f12`. `presses` (1 to 3) repeats it, for double-press shortcuts.

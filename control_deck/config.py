@@ -11,7 +11,9 @@ HOME = Path(os.environ.get("CONTROL_DECK_HOME", "~/.config/control-deck")).expan
 SAMPLE = Path(__file__).resolve().parent.parent / "config.sample.json"
 GRID = {"columns": 6, "rows": 4}
 TYPES = ("app", "webapp", "edge-tab", "edge-profile", "folder", "window", "keys")
-WINDOW_ACTIONS = ("left", "right", "maximize", "center")
+WINDOW_ACTIONS = ("left", "right", "maximize", "center", "screen")
+# Where a display sits around the main one, as arranged in System Settings.
+SCREENS = ("main", "left", "right", "upper", "lower", "upper-left", "upper-right", "lower-left", "lower-right")
 ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,39}$")
 PROFILE_RE = re.compile(r"^[A-Za-z0-9 _.]{1,60}$")
 IMAGE_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,60}\.png$")
@@ -70,6 +72,8 @@ def check_target(target, where):
     if kind == "window":
         _need(target.get("action") in WINDOW_ACTIONS,
               f"{where}: action must be one of {', '.join(WINDOW_ACTIONS)}")
+        if target["action"] == "screen":
+            _need(target.get("screen") in SCREENS, f"{where}: screen must be one of {', '.join(SCREENS)}")
         return
     if kind == "folder":
         path = target.get("path")

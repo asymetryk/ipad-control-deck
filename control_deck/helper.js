@@ -70,9 +70,13 @@ var OPS = {
     var p = proc(a.bundleId), ws = p ? windowsOf(p) : [];
     ws = ws.filter(function (w) { return attr(w, 'AXMinimized') !== true; });
     if (!ws.length || attr(ws[0], 'AXFullScreen') === true) return { ok: false };
-    ws[0].position = [a.x, a.y];
-    ws[0].size = [a.w, a.h];
-    ws[0].position = [a.x, a.y];
+    // Twice, with a pause: across displays some apps clip the first size or land a little short.
+    for (var n = 0; n < 2; n++) {
+      if (n) delay(0.15);
+      ws[0].position = [a.x, a.y];
+      delay(0.05);
+      ws[0].size = [a.w, a.h];
+    }
     return { ok: true };
   },
 

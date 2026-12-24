@@ -326,6 +326,33 @@ class Windows(Base):
         self.tap("maximize")
         self.assertEqual(self.box(), (-1920, 0, 1920, 1055))
 
+    def screen(self, where):
+        self.set("left", target={"type": "window", "action": "screen", "screen": where})
+        time.sleep(0.01)
+        return self.tap("left")
+
+    def test_screen_fills_the_display_at_that_position(self):
+        self.mac.screens += [dict(name="Top A", main=False, x=-2000, y=-1440, w=3440, h=1415),
+                             dict(name="Top B", main=False, x=1440, y=-1440, w=3440, h=1415)]
+        self.assertEqual(self.screen("right")["code"], "moved")
+        self.assertEqual(self.box(), (2560, 0, 1920, 1055))
+        self.screen("upper-left")
+        self.assertEqual(self.box(), (-2000, -1440, 3440, 1415))
+        self.screen("upper-right")
+        self.assertEqual(self.box(), (1440, -1440, 3440, 1415))
+        self.screen("main")
+        self.assertEqual(self.box(), (0, 25, 2560, 1390))
+
+    def test_screen_that_is_not_connected_says_so(self):
+        r = self.screen("lower")
+        self.assertFalse(r["ok"])
+        self.assertEqual(r["code"], "no_display")
+
+    def test_screen_needs_a_known_position(self):
+        self.cfg["buttons"][0]["target"] = {"type": "window", "action": "screen", "screen": "attic"}
+        with self.assertRaises(ConfigError):
+            validate(self.cfg)
+
     def test_center_moves_to_preferred_display_and_keeps_size(self):
         self.tap("center-monitor")
         self.assertEqual(self.box(), (680, 320, 1200, 800))

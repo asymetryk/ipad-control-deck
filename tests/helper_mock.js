@@ -14,8 +14,8 @@ const App = n => n === 'System Events' ? { applicationProcesses: { whose: q => (
 const frame = (x, y, w, h) => ({ origin: { x, y }, size: { width: w, height: h } });
 const screens = [{ frame: frame(0, 0, 1000, 800), visibleFrame: frame(0, 0, 1000, 775), localizedName: 'A' },
                  { frame: frame(1000, 100, 500, 600), visibleFrame: frame(1000, 100, 500, 575), localizedName: 'B' }];
-const run = new Function('Application', 'ObjC', '$', src + '; return run;')(App, { import() {}, unwrap: v => v },
-  { NSScreen: { screens: { count: 2, objectAtIndex: i => screens[i] } } });
+const run = new Function('Application', 'ObjC', '$', 'delay', src + '; return run;')(App, { import() {}, unwrap: v => v },
+  { NSScreen: { screens: { count: 2, objectAtIndex: i => screens[i] } } }, () => {});
 const go = a => JSON.parse(run([JSON.stringify(a)]));
 assert.equal(go({ op: 'state', bundleId: 'none' }).running, false);
 assert.deepEqual(go({ op: 'state', bundleId: 'x' }).windows, [{ minimized: true, fullscreen: false, x: 5, y: 6, w: 700, h: 500 }]);
