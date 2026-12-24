@@ -200,6 +200,43 @@ class Displays(Base):
         self.assertEqual(d["name"], "Left"); self.assertTrue(warn)
 
 
+class Windows(Base):
+    def setUp(self):
+        super().setUp()
+        for b in ("left", "right", "maximize", "center-monitor"):
+            self.set(b, enabled=True)
+        self.mac.add("app.one", frontmost=True)          # its window starts on the Left display
+
+    def box(self):
+        w = self.mac.apps["app.one"]["windows"][0]
+        return w["x"], w["y"], w["w"], w["h"]
+
+    def test_halves_and_maximize_stay_on_the_window_display(self):
+        self.assertEqual(self.tap("left")["code"], "moved")
+        self.assertEqual(self.box(), (-1920, 0, 960, 1055))
+        self.tap("right")
+        self.assertEqual(self.box(), (-960, 0, 960, 1055))
+        self.tap("maximize")
+        self.assertEqual(self.box(), (-1920, 0, 1920, 1055))
+
+    def test_center_moves_to_preferred_display_and_keeps_size(self):
+        self.tap("center-monitor")
+        self.assertEqual(self.box(), (680, 320, 1200, 800))
+
+    def test_nothing_to_move(self):
+        self.mac.apps["app.one"]["windows"][0]["fullscreen"] = True
+        self.assertEqual(self.tap("left")["code"], "fullscreen")
+        self.mac.apps["app.one"]["windows"] = []
+        r = self.tap("left")
+        self.assertEqual((r["ok"], r["code"]), (False, "no_window"))
+        self.assertEqual(self.did("move"), [])
+
+    def test_bad_action_rejected(self):
+        c = copy.deepcopy(self.cfg)
+        c["buttons"][-1]["target"] = {"type": "window", "action": "explode"}
+        with self.assertRaises(ConfigError): validate(c)
+
+
 class Http(Base):
     def setUp(self):
         super().setUp()

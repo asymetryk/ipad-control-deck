@@ -54,6 +54,17 @@ var OPS = {
     return { ok: false };
   },
 
+  // The app in front on the Mac and its front, normal window. Used by the window buttons.
+  front: function () {
+    var ps = Application('System Events').applicationProcesses.whose({ frontmost: true })();
+    if (!ps.length) return { bundleId: null, window: null };
+    var ws = windowsOf(ps[0]).filter(function (w) { return attr(w, 'AXMinimized') !== true; });
+    if (!ws.length) return { bundleId: ps[0].bundleIdentifier(), window: null };
+    var pos = ws[0].position(), size = ws[0].size();
+    return { bundleId: ps[0].bundleIdentifier(),
+             window: { fullscreen: attr(ws[0], 'AXFullScreen') === true, x: pos[0], y: pos[1], w: size[0], h: size[1] } };
+  },
+
   // Moves the front, normal window. Full-screen and minimized windows are left alone.
   move: function (a) {
     var p = proc(a.bundleId), ws = p ? windowsOf(p) : [];

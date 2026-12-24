@@ -9,7 +9,8 @@ from urllib.parse import urlsplit
 HOME = Path(os.environ.get("CONTROL_DECK_HOME", "~/.config/control-deck")).expanduser()
 SAMPLE = Path(__file__).resolve().parent.parent / "config.sample.json"
 SLOTS = 24
-TYPES = ("app", "webapp", "edge-tab")
+TYPES = ("app", "webapp", "edge-tab", "window")
+WINDOW_ACTIONS = ("left", "right", "maximize", "center")
 ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,39}$")
 PROFILE_RE = re.compile(r"^[A-Za-z0-9 _.]{1,60}$")
 BUNDLE_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9.-]{1,200}$")
@@ -38,6 +39,10 @@ def check_target(target, where):
     _need(isinstance(target, dict), f"{where}: target must be an object")
     kind = target.get("type")
     _need(kind in TYPES, f"{where}: type must be one of {', '.join(TYPES)}")
+    if kind == "window":
+        _need(target.get("action") in WINDOW_ACTIONS,
+              f"{where}: action must be one of {', '.join(WINDOW_ACTIONS)}")
+        return
     if kind == "edge-tab":
         _need(http_url(target.get("url")), f"{where}: edge-tab needs an http(s) url")
         match = target.get("match", [])

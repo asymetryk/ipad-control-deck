@@ -175,7 +175,7 @@ def doctor(_):
     m = Mac()
     print("Buttons")
     for b in cfg["buttons"]:
-        if b.get("enabled") and b["target"]["type"] != "edge-tab":
+        if b.get("enabled") and b["target"]["type"] in ("app", "webapp"):
             try:
                 line(True, "%s: %s" % (b["label"], m.bundle_id(b["target"])))
             except MacError as e:

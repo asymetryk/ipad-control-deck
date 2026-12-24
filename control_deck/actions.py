@@ -78,6 +78,9 @@ class Runner:
 
     def _go(self, button):
         target = button["target"]
+        if target["type"] == "window":
+            warning = self._window(target["action"])
+            return {"ok": True, "code": "moved", "message": button["label"], "warning": warning}
         if target["type"] == "edge-tab":
             code, bundle = self._edge_tab(button["id"], target), EDGE
         else:
@@ -164,6 +167,33 @@ class Runner:
                 return listing
             last = n
             self.sleep(0.5)
+
+    def _window(self, action):
+        """Moves the front window of whatever app is in front on the Mac."""
+        front = self.mac.front()
+        w = front.get("window")
+        if not front.get("bundleId") or not w:
+            raise MacError("no_window", "No window is in front on the Mac")
+        if w["fullscreen"]:
+            raise MacError("fullscreen", "Full-screen windows cannot be moved")
+        displays = self.mac.displays()
+        warning = ""
+        if action == "center":
+            d, warning = pick_display(displays, self.store.get().get("display", {"prefer": "center"}))
+            nw, nh = min(w["w"], d["w"]), min(w["h"], d["h"])
+            box = dict(x=d["x"] + (d["w"] - nw) / 2, y=d["y"] + (d["h"] - nh) / 2, w=nw, h=nh)
+        else:
+            cx, cy = w["x"] + w["w"] / 2, w["y"] + w["h"] / 2
+            d = next((d for d in displays if d["x"] <= cx < d["x"] + d["w"] and d["y"] <= cy < d["y"] + d["h"]),
+                     next((d for d in displays if d["main"]), displays[0]))
+            half = d["w"] // 2
+            box = dict(x=d["x"], y=d["y"], w=d["w"], h=d["h"])
+            if action == "left":
+                box["w"] = half
+            elif action == "right":
+                box.update(x=d["x"] + d["w"] - half, w=half)
+        self.mac.move(front["bundleId"], **{k: int(v) for k, v in box.items()})
+        return warning
 
     def _bring(self, bundle):
         ws = [w for w in self.mac.state(bundle)["windows"] if not w["minimized"]]

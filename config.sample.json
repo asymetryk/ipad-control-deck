@@ -230,7 +230,10 @@
       "icon": "left",
       "color": "#c3c9d1",
       "enabled": false,
-      "target": null
+      "target": {
+        "type": "window",
+        "action": "left"
+      }
     },
     {
       "id": "right",
@@ -238,7 +241,10 @@
       "icon": "right",
       "color": "#c3c9d1",
       "enabled": false,
-      "target": null
+      "target": {
+        "type": "window",
+        "action": "right"
+      }
     },
     {
       "id": "maximize",
@@ -246,7 +252,10 @@
       "icon": "maximize",
       "color": "#c3c9d1",
       "enabled": false,
-      "target": null
+      "target": {
+        "type": "window",
+        "action": "maximize"
+      }
     },
     {
       "id": "center-monitor",
@@ -254,7 +263,10 @@
       "icon": "monitor",
       "color": "#c3c9d1",
       "enabled": false,
-      "target": null
+      "target": {
+        "type": "window",
+        "action": "center"
+      }
     },
     {
       "id": "arrange",

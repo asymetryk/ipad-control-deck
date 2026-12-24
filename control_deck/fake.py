@@ -82,6 +82,14 @@ class FakeMac:
         self.apps[bid]["windows"][0].update(box)
         return True
 
+    def front(self):
+        self._gate()
+        for bid, a in self.apps.items():
+            if a["frontmost"]:
+                ws = [w for w in a["windows"] if not w["minimized"]]
+                return dict(bundleId=bid, window=dict(ws[0]) if ws else None)
+        return dict(bundleId=None, window=None)
+
     def displays(self):
         return self.screens
 

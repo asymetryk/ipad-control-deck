@@ -5,7 +5,7 @@ Run on Linux with a pretend Mac on 2026-12-23. The unit tests and the helper moc
 
 | Check | Result |
 |---|---|
-| `python3 -m unittest tests/test_deck.py` | 29 of 29. Config, launch, focus, restore, repeat and parallel taps, tab reuse, displays, permission denial, pairing, unauthorized taps |
+| `python3 -m unittest tests/test_deck.py` | 33 of 33. Config, launch, focus, restore, repeat and parallel taps, tab reuse, displays, window buttons, permission denial, pairing, unauthorized taps |
 | `node tests/helper_mock.js` | Passed. The macOS script against mock objects |
 | `python3 tests/browser_check.py` | Passed in Chromium with touch at iPad size. Pairing, taps, offline, reload while offline, reconnect, landscape and portrait |
 
@@ -17,6 +17,7 @@ One Mac with five displays, and one iPad over Tailscale.
 | `./deck doctor` | Found the three enabled apps and all five displays. Permission lines said `FIX` before Accessibility and Automation were granted and `ok` after |
 | Taps without Accessibility | Each app opened and the reply was "Opened. Allow Accessibility on the Mac for full control" |
 | Taps with permissions, from the Mac | Nine app buttons and three Edge tab buttons. Each time the right app, or Edge with the right tab, was in front afterwards. Apps that were closed were launched; an Edge tab that was already open was reused and a missing one was opened |
+| Window buttons, from the Mac | Left, Right and Maximize filled half or all of the side display a Notes window was on. Center moved it to the display picked as preferred. With displays in two rows, `center` picked the built-in one, so a named display is the better setting there |
 | `./deck tailscale` | Refused to touch a port that another share was using. Worked on a second port set with `tailscalePort` |
 | `./deck install` | Login item started and listened on the Mac only. A request to the Mac's LAN address was refused |
 | Web app files over the tailnet address | Page, manifest, icons, service worker, scripts and stylesheet all returned 200 with the right content types |

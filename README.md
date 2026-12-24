@@ -8,7 +8,7 @@ No paid software, no App Store, no packages to install. It needs Python 3.9 or l
 
 ![The deck on an iPad in landscape](docs/screenshots/deck.png)
 
-The sample config turns on Safari, ChatGPT and Edge. Fourteen more buttons have suggested targets and only need
+The sample config turns on Safari, ChatGPT and Edge. Eighteen more buttons have suggested targets and only need
 switching on. The rest say "Not set up".
 
 ## Set up
@@ -54,8 +54,11 @@ need `"enabled": true`.
 | App | `{"type": "app", "path": "/Applications/Claude.app"}` or `{"type": "app", "bundleId": "com.apple.finder"}` |
 | Installed web app | `{"type": "webapp", "path": "~/Applications/Edge Apps.localized/Name.app"}` |
 | Edge tab | `{"type": "edge-tab", "url": "https://airtable.com/", "match": [], "profile": "Profile 1"}` |
+| Window | `{"type": "window", "action": "left"}`. Also `right`, `maximize` and `center` |
 
 - `window`: `"follow"` goes to the window wherever it is. `"bring"` moves a normal window to the preferred display.
+- Window buttons act on the front window of whatever app is in front on the Mac. `left`, `right` and `maximize`
+  fill half or all of the display the window is on. `center` moves it to the preferred display at the same size.
 - `match`: extra address prefixes that count as the same page, for sites that redirect.
 - `profile`: Edge's folder name, shown under "Profile path" at `edge://version`.
 - `display` (top level): `{"prefer": "center"}`, `{"prefer": "main"}` or `{"prefer": "name", "name": "DELL U2723QE"}`.
