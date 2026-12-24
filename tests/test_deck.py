@@ -89,6 +89,38 @@ class Grid(Base):
             with self.assertRaises(ConfigError): validate(c)
 
 
+class Pages(Base):
+    def setUp(self):
+        super().setUp()
+        self.cfg["pages"] = [{"name": "Right", "at": [1, 0], "buttons": [
+            {"id": "far", "label": "Far", "enabled": True, "target": {"type": "keys", "keys": "cmd+m"}}]}]
+        self.write()
+
+    def test_button_on_another_page_works(self):
+        self.assertEqual(self.tap("far")["code"], "sent")
+
+    def test_rejects(self):
+        def bad(**kw):
+            c = copy.deepcopy(self.cfg); c["pages"][0].update(kw)
+            with self.assertRaises(ConfigError, msg=str(kw)): validate(c)
+        bad(at=[0, 0]); bad(at=[9, 0]); bad(at="right"); bad(name=""); bad(buttons=[{}] * 25)
+        bad(buttons=[dict(self.cfg["buttons"][0])])                       # an ID from the first page
+        c = copy.deepcopy(self.cfg); c["pages"].append(dict(c["pages"][0], buttons=[]))
+        with self.assertRaises(ConfigError): validate(c)                  # two pages in one place
+
+    def test_reorder_one_page_fills_its_empty_places(self):
+        from control_deck.config import pages
+        ids = [b["id"] for b in pages(self.store.get())[1]["buttons"]]
+        self.assertEqual((len(ids), ids[0]), (24, "far"))
+        self.assertFalse(self.store.reorder(ids[:-1]))
+        self.assertTrue(self.store.reorder(ids[1:] + ids[:1]))
+        saved = json.loads((self.home / "config.json").read_text())
+        self.assertEqual(saved["pages"][0]["buttons"][-1]["id"], "far")
+        self.assertEqual(len(saved["buttons"]), 24)
+        self.assertEqual([b["id"] for b in pages(self.store.get())[1]["buttons"]], ids[1:] + ids[:1])
+        self.assertEqual(self.tap("far")["code"], "sent")
+
+
 class Keys(Base):
     def keys(self, **target):
         self.set("spotlight", enabled=True, target=dict({"type": "keys"}, **target))
@@ -369,6 +401,7 @@ class Http(Base):
         _, d, _ = self.req("GET", "/api/state", Cookie=self.cookie())
         self.assertEqual(len(json.loads(d)["buttons"]), 24)
         self.assertEqual(json.loads(d)["grid"], {"columns": 6, "rows": 4})
+        self.assertEqual([(p["name"], p["at"], len(p["buttons"])) for p in json.loads(d)["pages"]], [("Home", [0, 0], 24)])
         self.assertNotIn(b"/Applications", d)
         for p in ("/../config.sample.json", "/config.json", "/%2e%2e/deck"):
             self.assertEqual(self.req("GET", p)[0], 404)

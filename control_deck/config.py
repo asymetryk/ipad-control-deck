@@ -130,8 +130,22 @@ def validate(cfg):
     buttons = cfg.get("buttons")
     _need(isinstance(buttons, list) and len(buttons) == slots,
           f"buttons must have exactly {slots} entries ({grid['columns']} x {grid['rows']} grid)")
+    extra = cfg.get("pages", [])
+    _need(isinstance(extra, list) and len(extra) <= 24, "pages must be a list of up to 24 pages")
+    _need(isinstance(cfg.get("name", "Home"), str) and 0 < len(cfg.get("name", "Home")) <= 24, "name must be 1-24 characters")
+    places, everything = {(0, 0)}, list(buttons)
+    for n, page in enumerate(extra, 1):
+        _need(isinstance(page, dict), f"page {n} must be an object")
+        name, at, more = page.get("name"), page.get("at"), page.get("buttons", [])
+        _need(isinstance(name, str) and 0 < len(name) <= 24, f"page {n}: name must be 1-24 characters")
+        _need(isinstance(at, list) and len(at) == 2 and all(type(v) is int and -4 <= v <= 4 for v in at),
+              f"page {name!r}: at must be [across, down] from the first page, each -4 to 4")
+        _need(tuple(at) not in places, f"page {name!r}: another page is already at {at}")
+        places.add(tuple(at))
+        _need(isinstance(more, list) and len(more) <= slots, f"page {name!r}: at most {slots} buttons")
+        everything += more
     seen = set()
-    for i, b in enumerate(buttons, 1):
+    for i, b in enumerate(everything, 1):
         _need(isinstance(b, dict), f"button {i} must be an object")
         bid = b.get("id")
         _need(isinstance(bid, str) and ID_RE.match(bid), f"button {i}: bad id")
@@ -188,11 +202,16 @@ class ConfigStore:
                 cfg = validate(json.loads(self.path.read_text("utf-8")))
             except (OSError, ValueError):
                 return False
-            by_id = {b["id"]: b for b in cfg["buttons"]}
-            if (not isinstance(ids, list) or len(ids) != len(by_id)
-                    or not all(isinstance(i, str) for i in ids) or set(ids) != set(by_id)):
+            if not isinstance(ids, list) or not all(isinstance(i, str) for i in ids):
                 return False
-            cfg["buttons"] = [by_id[i] for i in ids]
+            # The list names one page: the page that holds exactly these buttons. Empty places are written out.
+            for n, page in enumerate(pages(cfg)):
+                by_id = {b["id"]: b for b in page["buttons"]}
+                if len(ids) == len(by_id) and set(ids) == set(by_id):
+                    (cfg if n == 0 else cfg["pages"][n - 1])["buttons"] = [by_id[i] for i in ids]
+                    break
+            else:
+                return False
             tmp = self.path.with_name(self.path.name + ".tmp")
             tmp.write_text(json.dumps(cfg, indent=2, ensure_ascii=False) + "\n", "utf-8")
             os.chmod(tmp, 0o600)
@@ -201,18 +220,37 @@ class ConfigStore:
             return True
 
     def button(self, bid):
-        for b in self.get()["buttons"]:
-            if b["id"] == bid:
-                return b
+        for page in pages(self.get()):
+            for b in page["buttons"]:
+                if b["id"] == bid:
+                    return b
         return None
 
 
-def layout(cfg):
+def pages(cfg):
+    """Every page, the first one included, each filled up to the grid size with empty places."""
+    grid = cfg.get("grid", GRID)
+    slots = grid["columns"] * grid["rows"]
+    out = [{"name": cfg.get("name", "Home"), "at": [0, 0], "buttons": cfg["buttons"]}]
+    used = {b["id"] for b in cfg["buttons"]} | {b["id"] for p in cfg.get("pages", []) for b in p.get("buttons", [])}
+    for n, page in enumerate(cfg.get("pages", []), 2):
+        buttons, k = list(page.get("buttons", [])), 0
+        while len(buttons) < slots:
+            k += 1
+            bid = "p%d-empty-%d" % (n, k)
+            if bid not in used:
+                used.add(bid)
+                buttons.append({"id": bid, "label": "Empty", "enabled": False, "target": None})
+        out.append({"name": page["name"], "at": page["at"], "buttons": buttons})
+    return out
+
+
+def layout(cfg, buttons=None):
     """What the iPad may see: no paths, URLs or bundle IDs."""
     return [{"id": b["id"], "label": b["label"], "icon": b.get("icon", "square"),
              "color": b.get("color", ""), "ready": bool(b.get("enabled") and b.get("target")),
              "image": image_stamp(b)}
-            for b in cfg["buttons"]]
+            for b in (cfg["buttons"] if buttons is None else buttons)]
 
 
 def image_source(b):

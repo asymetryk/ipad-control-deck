@@ -8,7 +8,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from . import __version__
-from .config import GRID, image_source, layout
+from .config import GRID, image_source, layout, pages
 
 WEB = Path(__file__).resolve().parent.parent / "web"
 FILES = {"/": ("index.html", "text/html; charset=utf-8"),
@@ -42,11 +42,14 @@ class Icons:
         if not src:
             return None
         with self.lock:
-            if src not in self.cache:
-                if len(self.cache) > 200:
-                    self.cache.clear()
-                self.cache[src] = self._load(src, button)
-            return self.cache[src]
+            if src in self.cache:
+                return self.cache[src]
+        data = self._load(src, button)        # outside the lock: one slow app icon must not hold up the rest
+        with self.lock:
+            if len(self.cache) > 200:
+                self.cache.clear()
+            self.cache[src] = data
+        return data
 
     def _load(self, src, button):
         if src.startswith("file:"):
@@ -116,6 +119,8 @@ def make_server(store, auth, runner, port=None):
                     return self.refuse(401, "not_paired")
                 cfg = store.get()
                 return self.reply(200, {"ok": True, "version": __version__, "buttons": layout(cfg), "grid": cfg.get("grid", GRID),
+                                        "pages": [{"name": p["name"], "at": p["at"], "buttons": layout(cfg, p["buttons"])}
+                                                  for p in pages(cfg)],
                                         "keepAwake": cfg.get("keepAwake", True),
                                         "demo": runner.mac.simulated, "configError": bool(store.error)})
             found = ICON_RE.match(path)

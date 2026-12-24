@@ -4,6 +4,7 @@ const deck = $('deck'), statusEl = $('status'), note = $('note'), pairForm = $('
 const POLL = 5000, STATE_WAIT = 3000, TAP_WAIT = 45000;
 let state = 'connecting', drawn = '', noteTimer, pollTimer, polling = false;
 let current = [], editing = false, picked = null, keepAwake = true, lock = null, shape = null;
+let pages = [], at = [0, 0], swipedAt = 0;
 
 const saved = {
   get() { try { return JSON.parse(localStorage.getItem('layout')); } catch { return null; } },
@@ -89,7 +90,7 @@ function draw(buttons, grid) {
       s.textContent = 'Not set up';
       el.append(s);
     }
-    el.addEventListener('click', () => (editing ? pick(el, b) : tap(el, b)));
+    el.addEventListener('click', () => { if (Date.now() - swipedAt > 350) (editing ? pick(el, b) : tap(el, b)); });
     return el;
   }));
 }
@@ -141,17 +142,77 @@ async function pick(el, b) {
   const ids = current.map(x => x.id), i = ids.indexOf(picked), j = ids.indexOf(b.id);
   const before = current, next = current.slice();
   [next[i], next[j]] = [next[j], next[i]];
+  const page = here();
   draw(next);
   try {
     const { data } = await call('/api/order', { ids: next.map(x => x.id) }, STATE_WAIT * 2);
     if (!data.ok) throw new Error('refused');
-    saved.set({ buttons: next, grid: shape });
+    if (page) page.buttons = next;
+    saved.set({ pages, grid: shape });
     note.textContent = 'Moved. Tap another, or Done';
   } catch {
     draw(before);
     say('The Mac did not save that move', true);
   }
 }
+
+// Pages sit on a map around the first one. A swipe moves one page across or down; the header shows where you are.
+function here() { return pages.find(p => p.at[0] === at[0] && p.at[1] === at[1]); }
+
+function show(from) {
+  let page = here();
+  if (!page) { at = [0, 0]; page = here(); }
+  if (!page) return;
+  draw(page.buttons, shape);
+  const where = $('where'), map = $('map');
+  where.hidden = pages.length < 2;
+  $('page').textContent = page.name;
+  const xs = pages.map(p => p.at[0]), ys = pages.map(p => p.at[1]), x0 = Math.min(...xs), y0 = Math.min(...ys);
+  map.replaceChildren(...pages.map(p => {
+    const dot = document.createElement('i');
+    dot.style.gridColumn = String(p.at[0] - x0 + 1);
+    dot.style.gridRow = String(p.at[1] - y0 + 1);
+    if (p === page) dot.className = 'here';
+    return dot;
+  }));
+  if (from) {
+    deck.className = '';
+    void deck.offsetWidth;          // restart the animation
+    deck.className = from;
+  }
+}
+
+function move(dx, dy) {
+  const to = pages.find(p => p.at[0] === at[0] + dx && p.at[1] === at[1] + dy);
+  if (!to) {
+    deck.style.setProperty('--nx', -dx * 10 + 'px');
+    deck.style.setProperty('--ny', -dy * 10 + 'px');
+    deck.className = '';
+    void deck.offsetWidth;
+    deck.className = 'nudge';
+    return;
+  }
+  at = to.at.slice();
+  if (editing) { picked = null; note.textContent = 'Tap a button, then tap where it should go'; }
+  show(dx > 0 ? 'from-right' : dx < 0 ? 'from-left' : dy > 0 ? 'from-below' : 'from-above');
+}
+
+let touch = null;
+deck.addEventListener('pointerdown', e => { touch = { id: e.pointerId, x: e.clientX, y: e.clientY }; });
+addEventListener('pointercancel', () => { touch = null; });
+addEventListener('pointerup', e => {
+  if (!touch || touch.id !== e.pointerId) return;
+  const dx = e.clientX - touch.x, dy = e.clientY - touch.y, far = Math.max(Math.abs(dx), Math.abs(dy));
+  touch = null;
+  if (far < 70 || Math.min(Math.abs(dx), Math.abs(dy)) > far * 0.6 || deck.hidden) return;
+  swipedAt = Date.now();
+  // Dragging the page left brings in the one on its right, as on the iPad Home Screen.
+  if (Math.abs(dx) > Math.abs(dy)) move(dx < 0 ? 1 : -1, 0); else move(0, dy < 0 ? 1 : -1);
+});
+addEventListener('keydown', e => {
+  const step = { ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowDown: [0, 1], ArrowUp: [0, -1] }[e.key];
+  if (step && e.target === document.body) move(step[0], step[1]);
+});
 
 // Says whether the browser agreed to keep the screen on, so nobody has to wait out the timer to know.
 function showAwake() {
@@ -181,8 +242,9 @@ async function poll() {
     else if (status !== 200) throw new Error('bad state');
     else {
       shape = data.grid || shape;
-      draw(data.buttons, shape);
-      saved.set({ buttons: data.buttons, grid: shape });
+      pages = Array.isArray(data.pages) ? data.pages : [{ name: 'Home', at: [0, 0], buttons: data.buttons }];
+      show();
+      saved.set({ pages, grid: shape });
       keepAwake = data.keepAwake !== false;
       setState('online', data.demo);
       if (keepAwake) stayAwake(); else if (lock) lock.release();
@@ -212,8 +274,7 @@ document.addEventListener('contextmenu', e => e.preventDefault());
 
 const last = saved.get();
 try {
-  if (Array.isArray(last)) draw(last);
-  else if (last && Array.isArray(last.buttons)) { shape = last.grid || shape; draw(last.buttons, shape); }
+  if (last && Array.isArray(last.pages)) { shape = last.grid || shape; pages = last.pages; show(); }
 } catch { /* old layout */ }
 poll();
 if ('serviceWorker' in navigator && isSecureContext) navigator.serviceWorker.register('/sw.js').catch(() => {});

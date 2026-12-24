@@ -9,8 +9,9 @@ html, body { height: 100%; margin: 0; overflow: hidden; background: var(--ground
 body {
   display: flex; flex-direction: column; color: var(--text);
   font: 500 17px/1.3 -apple-system, "SF Pro Text", system-ui, sans-serif;
-  padding: max(14px, env(safe-area-inset-top)) max(18px, env(safe-area-inset-right))
-           max(18px, env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left));
+  /* The iPad draws its clock and battery over the top of a Home Screen app, so the header starts below them. */
+  padding: max(40px, calc(env(safe-area-inset-top) + 16px)) max(18px, env(safe-area-inset-right))
+           max(12px, env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left));
   -webkit-user-select: none; user-select: none; overscroll-behavior: none;
 }
 header { flex: none; display: flex; align-items: flex-start; gap: 20px; height: 38px; padding: 0 4px; }
@@ -23,6 +24,10 @@ header p { margin: 0; white-space: nowrap; overflow: hidden; text-overflow: elli
 #awake { flex: none; margin-left: -8px; color: var(--quiet); font-size: 15px; line-height: 22px; }
 #awake::before { content: "\00b7"; margin-right: 12px; }
 #awake.no { color: var(--wait); }
+#where { flex: none; display: flex; align-items: center; gap: 9px; color: var(--quiet); font-size: 15px; line-height: 22px; }
+#map { display: inline-grid; gap: 2px; }
+#map i { width: 7px; height: 7px; border-radius: 2px; background: #4a535c; }
+#map i.here { background: var(--text); }
 #note { flex: 1; color: var(--text); text-align: right; }
 #edit { flex: none; margin: -5px -4px 0 0; padding: 5px 14px; border: 0; border-radius: 10px; font: inherit; font-size: 15px;
   color: var(--quiet); background: var(--key); touch-action: manipulation; }
@@ -33,11 +38,20 @@ header p { margin: 0; white-space: nowrap; overflow: hidden; text-overflow: elli
   flex: 1; min-height: 0; display: grid; gap: clamp(8px, 1.25vw, 16px);
   --c: var(--cols, 6); --r: var(--rows, 4); --art: clamp(28px, calc(34.4vh / var(--r)), 76px);
   grid-template: repeat(var(--r), minmax(0, 1fr)) / repeat(var(--c), minmax(0, 1fr));
+  touch-action: none;
 }
+#deck.from-right { animation: slide-x .18s ease-out; --from: 36px; }
+#deck.from-left { animation: slide-x .18s ease-out; --from: -36px; }
+#deck.from-below { animation: slide-y .18s ease-out; --from: 36px; }
+#deck.from-above { animation: slide-y .18s ease-out; --from: -36px; }
+#deck.nudge { animation: nudge .2s ease-out; }
+@keyframes slide-x { from { transform: translateX(var(--from)); opacity: .3; } }
+@keyframes slide-y { from { transform: translateY(var(--from)); opacity: .3; } }
+@keyframes nudge { 50% { transform: translate(var(--nx, 0), var(--ny, 0)); } }
 .key {
   position: relative; min-width: 0; margin: 0; padding: 8px 6px; border: 0; border-radius: 18px;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: clamp(4px, calc(5.2vh / var(--r)), 13px);
-  color: var(--text); font: inherit; touch-action: manipulation;
+  color: var(--text); font: inherit; touch-action: none;
   background: linear-gradient(var(--key-top), var(--key) 45%);
   box-shadow: 0 3px 0 var(--edge); transition: transform .08s, background-color .15s, opacity .2s;
 }
@@ -78,4 +92,4 @@ header p { margin: 0; white-space: nowrap; overflow: hidden; text-overflow: elli
 @media (orientation: portrait) {
   #deck { --c: var(--rows, 4); --r: var(--cols, 6); }
 }
-@media (prefers-reduced-motion: reduce) { .key { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .key { transition: none; } #deck { animation: none !important; } }

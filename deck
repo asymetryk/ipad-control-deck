@@ -13,7 +13,7 @@ sys.path.insert(0, str(ROOT))
 
 from control_deck.actions import Runner, pick_display          # noqa: E402
 from control_deck.auth import CODE_LIFE, Auth                  # noqa: E402
-from control_deck.config import HOME, SAMPLE, ConfigError, ConfigStore, validate  # noqa: E402
+from control_deck.config import HOME, SAMPLE, ConfigError, ConfigStore, pages, validate  # noqa: E402
 from control_deck.fake import FakeMac                          # noqa: E402
 from control_deck.mac import Mac, MacError                     # noqa: E402
 from control_deck.server import allowed_origins, make_server   # noqa: E402
@@ -174,7 +174,7 @@ def doctor(_):
     cfg = s.get()
     m = Mac()
     print("Buttons")
-    for b in cfg["buttons"]:
+    for b in [b for p in pages(cfg) for b in p["buttons"]]:
         if b.get("enabled") and b["target"]["type"] in ("app", "webapp"):
             try:
                 line(True, "%s: %s" % (b["label"], m.bundle_id(b["target"])))
