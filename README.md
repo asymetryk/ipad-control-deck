@@ -93,6 +93,35 @@ need `"enabled": true`.
 - `display` (top level): `{"prefer": "center"}`, `{"prefer": "main"}` or `{"prefer": "name", "name": "DELL U2723QE"}`.
   With two displays, center means the main one. If a named display is unplugged, it falls back and says so.
 
+## Inbox: what is waiting on you
+
+One page can fill itself with threads that need you, such as coding-agent sessions that finished or stopped to
+ask something. The header shows a count on every page; tapping a card brings that app forward on the Mac and
+takes the card off the list.
+
+Add a page with `"feed": "inbox"` and no buttons:
+
+```json
+"pages": [{"name": "Waiting on me", "at": [-1, 0], "feed": "inbox"}]
+```
+
+Anything on the Mac can post to it:
+
+```
+./deck notify waiting build-42 "Release build" "Needs a signing password"
+./deck notify done build-42 "Release build" "Finished in 4 min"
+./deck notify clear build-42
+./deck inbox
+```
+
+The ID is whatever tells your threads apart; posting the same ID again replaces the card. Cards nobody opens are
+dropped after a week. A card remembers the app that posted it (when macOS says which), so a tap can bring it forward.
+
+For Claude Code, add `./deck hook` as a command hook for `Stop`, `Notification` and `UserPromptSubmit` in
+`~/.claude/settings.json`, using the full path to `deck`. A session that ends its turn shows as finished (or as
+needing you, if its last line is a question), a permission prompt shows as needing you, and typing in the session
+clears it. Sessions that run somewhere else, such as in the cloud, do not run hooks on this Mac.
+
 ## Limits
 
 - **Spaces.** Apple has no public way to switch Spaces. Turn on System Settings > Desktop & Dock > Mission Control >

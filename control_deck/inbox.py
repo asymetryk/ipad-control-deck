@@ -1,0 +1,107 @@
+"""Things waiting for the person: agent sessions that finished or stopped to ask. Any local tool can add one."""
+import fcntl
+import hashlib
+import json
+import os
+import re
+import time
+from pathlib import Path
+
+from .auth import write_private
+
+STATES = ("waiting", "done")
+KEEP = 7 * 24 * 3600      # an item nobody opened is dropped after a week
+MOST = 60
+BUNDLE_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9.-]{1,120}$")
+
+
+def item_id(text):
+    """A short, URL-safe name for whatever the sender uses to tell its threads apart."""
+    text = str(text)
+    slug = re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")
+    return slug if slug and len(slug) <= 40 and slug == text.lower() else hashlib.sha256(text.encode()).hexdigest()[:20]
+
+
+def _line(text, most):
+    text = " ".join(re.sub(r"[\x00-\x1f\x7f]", " ", str(text or "")).split())
+    return text if len(text) <= most else text[:most - 1].rstrip() + "\u2026"
+
+
+class Inbox:
+    def __init__(self, home, clock=time.time):
+        self.path, self.clock = Path(home) / "inbox.json", clock
+
+    def _change(self, fn):
+        self.path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        fd = os.open(str(self.path) + ".lock", os.O_WRONLY | os.O_CREAT, 0o600)
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX)
+            before = self._read()
+            after = fn([dict(i) for i in before])
+            if after != before:
+                write_private(self.path, after)
+        finally:
+            os.close(fd)
+
+    def _read(self):
+        try:
+            data = json.loads(self.path.read_text())
+        except (OSError, ValueError):
+            return []
+        return [i for i in data if isinstance(i, dict) and isinstance(i.get("id"), str)] if isinstance(data, list) else []
+
+    def put(self, key, state, title, detail="", app=""):
+        if state not in STATES:
+            raise ValueError("state must be one of " + ", ".join(STATES))
+        now, iid = self.clock(), item_id(key)
+        item = {"id": iid, "state": state, "title": _line(title, 40) or "Untitled", "detail": _line(detail, 120),
+                "app": app if BUNDLE_RE.match(app or "") else "", "since": now}
+
+        def change(items):
+            old = next((i for i in items if i["id"] == iid), None)
+            if old and old.get("state") == state:
+                item["since"] = old.get("since", now)
+            rest = [i for i in items if i["id"] != iid and now - i.get("since", now) < KEEP]
+            return (rest + [item])[-MOST:]
+        self._change(change)
+        return iid
+
+    def clear(self, key=None, iid=None):
+        iid = iid or item_id(key)
+        self._change(lambda items: [i for i in items if i["id"] != iid])
+
+    def get(self, iid):
+        return next((i for i in self._read() if i["id"] == iid), None)
+
+    def items(self):
+        """Oldest first, the ones that need an answer ahead of the ones that only finished."""
+        now = self.clock()
+        live = [i for i in self._read() if i.get("state") in STATES and now - i.get("since", now) < KEEP]
+        return sorted(live, key=lambda i: (STATES.index(i["state"]), i.get("since", 0)))
+
+    def public(self):
+        """What the iPad may see: no bundle IDs."""
+        now = self.clock()
+        return [{"id": i["id"], "state": i["state"], "title": i["title"], "detail": i.get("detail", ""),
+                 "minutes": max(0, int((now - i.get("since", now)) // 60))} for i in self.items()]
+
+
+def from_claude_code(event, env):
+    """Turns one Claude Code hook event into (action, key, title, detail). action is waiting, done, clear or None."""
+    if not isinstance(event, dict) or not event.get("session_id"):
+        return None, "", "", ""
+    key, name = "claude-" + str(event["session_id"]), event.get("hook_event_name")
+    title = event.get("session_title") or os.path.basename(str(event.get("cwd", "")).rstrip("/")) or "Claude Code"
+    if name == "UserPromptSubmit":
+        return "clear", key, title, ""
+    if name == "Notification":
+        if event.get("notification_type") in ("permission_prompt", "elicitation_dialog"):
+            return "waiting", key, title, event.get("message", "")
+        return None, key, title, ""
+    if name == "Stop":
+        if event.get("background_tasks") or event.get("session_crons"):
+            return None, key, title, ""          # paused, and it will wake itself up
+        text = str(event.get("last_assistant_message") or "").strip()
+        asks = text.rstrip("*_ \n").endswith("?")
+        return ("waiting" if asks else "done"), key, title, (text.splitlines() or [""])[-1 if asks else 0]
+    return None, key, title, ""

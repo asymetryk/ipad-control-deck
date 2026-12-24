@@ -15,6 +15,7 @@ from control_deck.actions import Runner, pick_display          # noqa: E402
 from control_deck.auth import CODE_LIFE, Auth                  # noqa: E402
 from control_deck.config import HOME, SAMPLE, ConfigError, ConfigStore, pages, validate  # noqa: E402
 from control_deck.fake import FakeMac                          # noqa: E402
+from control_deck.inbox import STATES, Inbox, from_claude_code  # noqa: E402
 from control_deck.mac import Mac, MacError                     # noqa: E402
 from control_deck.server import allowed_origins, make_server   # noqa: E402
 
@@ -33,6 +34,10 @@ HELP = """Control Deck
   ./deck devices          list paired devices
   ./deck revoke ID|all    unpair a device
   ./deck tap ID           press a button from this Mac, e.g. ./deck tap safari
+  ./deck notify waiting|done ID TITLE [DETAIL]   put a thread on the inbox page (any tool may call this)
+  ./deck notify clear ID  take it off again
+  ./deck inbox            list what is waiting
+  ./deck hook             the same, fed by a Claude Code hook on standard input
   ./deck tailscale [off]  share privately over your tailnet with HTTPS, or stop
   ./deck install          start automatically at login
   ./deck uninstall        stop, and remove the login item (add --all to delete settings too)
@@ -237,7 +242,7 @@ def uninstall(args):
     if "--all" in args:
         if CONFIG.exists() and tailscale_cli():
             tailscale(["off"])
-        for name in ("config.json", "devices.json", "pairing.json"):
+        for name in ("config.json", "devices.json", "pairing.json", "inbox.json", "inbox.json.lock"):
             if (HOME / name).exists():
                 (HOME / name).unlink()
         if LOG.exists():
@@ -249,7 +254,35 @@ def uninstall(args):
         print("Removed the login item. Settings are still in", HOME)
 
 
-COMMANDS = dict(start=start, pair=pair, devices=devices, revoke=revoke, tap=tap, tailscale=tailscale,
+def notify(args):
+    if len(args) >= 2 and args[0] == "clear":
+        return Inbox(HOME).clear(args[1])
+    if len(args) < 3 or args[0] not in STATES:
+        sys.exit("Use: ./deck notify waiting|done ID TITLE [DETAIL], or ./deck notify clear ID")
+    Inbox(HOME).put(args[1], args[0], args[2], " ".join(args[3:]), os.environ.get("__CFBundleIdentifier", ""))
+
+
+def inbox(_):
+    items = Inbox(HOME).public()
+    for i in items:
+        print("%-8s %-20s %s  %s" % (i["state"], i["id"], i["title"], i["detail"]))
+    if not items:
+        print("Nothing is waiting")
+
+
+def hook(_):
+    """Never fails and never prints: a hook must not get in the way of the session that ran it."""
+    try:
+        action, key, title, detail = from_claude_code(json.load(sys.stdin), os.environ)
+        if action == "clear":
+            Inbox(HOME).clear(key)
+        elif action:
+            Inbox(HOME).put(key, action, title, detail, os.environ.get("__CFBundleIdentifier", ""))
+    except Exception:
+        pass
+
+
+COMMANDS = dict(notify=notify, inbox=inbox, hook=hook, start=start, pair=pair, devices=devices, revoke=revoke, tap=tap, tailscale=tailscale,
                 doctor=doctor, install=install, uninstall=uninstall)
 
 if __name__ == "__main__":

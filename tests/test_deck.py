@@ -4,8 +4,9 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from control_deck.actions import Runner, pick_display, url_matches
 from control_deck.auth import Auth
-from control_deck.config import SAMPLE, ConfigError, ConfigStore, parse_keys, validate
+from control_deck.config import SAMPLE, ConfigError, ConfigStore, pages, parse_keys, validate
 from control_deck.fake import FakeMac
+from control_deck.inbox import Inbox, from_claude_code, item_id
 from control_deck.mac import EDGE, explain
 from control_deck.server import make_server
 
@@ -307,6 +308,69 @@ class Displays(Base):
         self.assertEqual(d["name"], "Left"); self.assertTrue(warn)
 
 
+class Waiting(Base):
+    def setUp(self):
+        super().setUp()
+        self.now = [1000.0]
+        self.inbox = Inbox(self.home, clock=lambda: self.now[0])
+
+    def test_put_replace_clear_and_order(self):
+        self.inbox.put("b", "done", "Second")
+        self.now[0] += 60
+        self.inbox.put("a", "waiting", "First\nline", "x" * 300, "com.example.app")
+        self.inbox.put("b", "done", "Second again")
+        items = self.inbox.public()
+        self.assertEqual([i["id"] for i in items], ["a", "b"])            # needs an answer comes first
+        self.assertEqual(items[0]["title"], "First line")
+        self.assertEqual(len(items[0]["detail"]), 120)
+        self.assertEqual(items[1]["minutes"], 1)                          # same state keeps its first time
+        self.assertNotIn("app", items[0])
+        self.inbox.clear("a")
+        self.assertEqual([i["id"] for i in self.inbox.public()], ["b"])
+        self.now[0] += 8 * 24 * 3600
+        self.assertEqual(self.inbox.public(), [])
+
+    def test_odd_ids_and_states(self):
+        self.assertRegex(item_id("My Thread / 7"), r"^[a-f0-9]{20}$")
+        self.assertEqual(item_id("abc-123"), "abc-123")
+        with self.assertRaises(ValueError):
+            self.inbox.put("a", "urgent", "x")
+        (self.home / "inbox.json").write_text("not json")
+        self.assertEqual(self.inbox.public(), [])
+
+    def test_claude_code_events(self):
+        base = {"session_id": "s1", "cwd": "/work/my-project"}
+        go = lambda **kw: from_claude_code(dict(base, **kw), {})
+        self.assertEqual(go(hook_event_name="Stop", last_assistant_message="All done.\nDetails")[:4],
+                         ("done", "claude-s1", "my-project", "All done."))
+        self.assertEqual(go(hook_event_name="Stop", last_assistant_message="Did it.\n\nWant me to push?")[0::3],
+                         ("waiting", "Want me to push?"))
+        self.assertIsNone(go(hook_event_name="Stop", background_tasks=[{"id": "t"}])[0])
+        self.assertEqual(go(hook_event_name="Notification", notification_type="permission_prompt", message="Needs OK")[0::3],
+                         ("waiting", "Needs OK"))
+        self.assertIsNone(go(hook_event_name="Notification", notification_type="idle_prompt")[0])
+        self.assertEqual(go(hook_event_name="UserPromptSubmit", session_title="Named")[:3], ("clear", "claude-s1", "Named"))
+        self.assertIsNone(from_claude_code({"hook_event_name": "Stop"}, {})[0])
+
+    def test_opening_an_item_focuses_its_app_and_clears_it(self):
+        self.mac.add("com.example.app")
+        self.inbox.put("a", "waiting", "Thread", app="com.example.app")
+        self.inbox.put("b", "done", "No app")
+        r = self.run_.open_item(self.inbox, "a")
+        self.assertEqual((r["ok"], r["code"]), (True, "focused"))
+        self.assertTrue(self.mac.apps["com.example.app"]["frontmost"])
+        self.assertEqual(self.run_.open_item(self.inbox, "b")["code"], "cleared")
+        self.assertEqual(self.inbox.public(), [])
+        self.assertEqual(self.run_.open_item(self.inbox, "a")["code"], "gone")
+
+    def test_feed_page(self):
+        self.cfg["pages"] = [{"name": "Inbox", "at": [-1, 0], "feed": "inbox"}]
+        self.assertEqual(pages(validate(self.cfg))[1], {"name": "Inbox", "at": [-1, 0], "buttons": [], "feed": "inbox"})
+        self.cfg["pages"][0]["buttons"] = [{"id": "x", "label": "X", "enabled": False, "target": None}]
+        with self.assertRaises(ConfigError):
+            validate(self.cfg)
+
+
 class Windows(Base):
     def setUp(self):
         super().setUp()
@@ -445,6 +509,18 @@ class Http(Base):
         self.assertNotIn(b"/Applications", d)
         for p in ("/../config.sample.json", "/config.json", "/%2e%2e/deck"):
             self.assertEqual(self.req("GET", p)[0], 404)
+
+    def test_inbox_is_listed_and_opened_only_when_paired(self):
+        Inbox(self.home).put("t1", "waiting", "Thread one", "Needs an answer", "com.secret.app")
+        self.assertEqual(self.req("POST", "/api/inbox", {"id": "t1"})[0], 401)
+        c = self.cookie()
+        _, d, _ = self.req("GET", "/api/state", Cookie=c)
+        self.assertEqual([(i["id"], i["state"], i["title"]) for i in json.loads(d)["inbox"]], [("t1", "waiting", "Thread one")])
+        self.assertNotIn(b"com.secret.app", d)
+        self.assertEqual(self.req("POST", "/api/inbox", {"id": "t1", "x": 1}, Cookie=c)[0], 400)
+        s, d, _ = self.req("POST", "/api/inbox", {"id": "t1"}, Cookie=c)
+        self.assertEqual((s, json.loads(d)["ok"]), (200, True))
+        self.assertEqual(json.loads(self.req("GET", "/api/state", Cookie=c)[1])["inbox"], [])
 
     def test_reorder_needs_pairing_and_every_id_once(self):
         ids = [b["id"] for b in self.cfg["buttons"]]

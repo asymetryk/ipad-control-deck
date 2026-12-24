@@ -152,6 +152,8 @@ def validate(cfg):
         _need(tuple(at) not in places, f"page {name!r}: another page is already at {at}")
         places.add(tuple(at))
         _need(isinstance(more, list) and len(more) <= slots, f"page {name!r}: at most {slots} buttons")
+        _need(page.get("feed") in (None, "inbox"), f"page {name!r}: feed can only be 'inbox'")
+        _need(not (page.get("feed") and more), f"page {name!r}: a feed page fills itself and takes no buttons")
         everything += more
     seen = set()
     for i, b in enumerate(everything, 1):
@@ -250,6 +252,9 @@ def pages(cfg):
             if bid not in used:
                 used.add(bid)
                 buttons.append({"id": bid, "label": "Empty", "enabled": False, "target": None})
+        if page.get("feed"):
+            out.append({"name": page["name"], "at": page["at"], "buttons": [], "feed": page["feed"]})
+            continue
         out.append({"name": page["name"], "at": page["at"], "buttons": buttons})
     return out
 

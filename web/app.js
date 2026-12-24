@@ -4,7 +4,8 @@ const deck = $('deck'), statusEl = $('status'), note = $('note'), pairForm = $('
 const POLL = 5000, STATE_WAIT = 3000, TAP_WAIT = 45000;
 let state = 'connecting', drawn = '', noteTimer, pollTimer, polling = false;
 let current = [], editing = false, picked = null, keepAwake = true, lock = null, shape = null;
-let pages = [], at = [0, 0], swipedAt = 0;
+let pages = [], at = [0, 0], swipedAt = 0, inbox = [];
+const inboxBtn = $('inbox'), FEED_MOST = 15;
 
 const saved = {
   get() { try { return JSON.parse(localStorage.getItem('layout')); } catch { return null; } },
@@ -35,7 +36,8 @@ function setState(next, demo) {
   document.body.classList.toggle('offline', next === 'offline');
   pairForm.hidden = next !== 'unpaired';
   deck.hidden = next === 'unpaired';
-  editBtn.hidden = next !== 'online' && !editing;
+  editBtn.hidden = (next !== 'online' && !editing) || onFeed();
+  showCount();
   showAwake();
 }
 
@@ -46,7 +48,72 @@ function say(text, bad) {
   noteTimer = setTimeout(() => { note.textContent = ''; }, bad ? 7000 : 2500);
 }
 
+// The inbox page fills itself with whatever is waiting on the Mac: agent sessions that finished or stopped to ask.
+function onFeed() { const p = here(); return !!(p && p.feed === 'inbox'); }
+
+function ago(minutes) {
+  return minutes < 1 ? 'just now' : minutes < 60 ? minutes + ' min' : minutes < 1440 ? Math.floor(minutes / 60) + ' h' : Math.floor(minutes / 1440) + ' d';
+}
+
+function drawInbox() {
+  const key = 'inbox:' + JSON.stringify(inbox);
+  deck.classList.add('feed');
+  if (key === drawn) return;
+  drawn = key;
+  current = [];
+  picked = null;
+  if (!inbox.length) {
+    const calm = document.createElement('p');
+    calm.className = 'calm';
+    calm.textContent = 'Nothing is waiting on you';
+    return deck.replaceChildren(calm);
+  }
+  const cards = inbox.slice(0, inbox.length > FEED_MOST ? FEED_MOST - 1 : FEED_MOST).map(item => {
+    const el = document.createElement('button');
+    el.type = 'button';
+    el.className = 'key card ' + (item.state === 'waiting' ? 'waiting' : 'finished');
+    const head = document.createElement('small'), title = document.createElement('b'), detail = document.createElement('span');
+    head.textContent = (item.state === 'waiting' ? 'Needs you' : 'Finished') + ' \u00b7 ' + ago(item.minutes);
+    title.textContent = item.title;
+    detail.textContent = item.detail;
+    el.append(head, title, detail);
+    el.addEventListener('click', () => { if (Date.now() - swipedAt > 350) openItem(el, item); });
+    return el;
+  });
+  if (inbox.length > FEED_MOST) {
+    const more = document.createElement('p');
+    more.className = 'calm more';
+    more.textContent = '+' + (inbox.length - FEED_MOST + 1) + ' more';
+    cards.push(more);
+  }
+  deck.replaceChildren(...cards);
+}
+
+async function openItem(el, item) {
+  if (el.classList.contains('busy')) return;
+  if (state !== 'online') { flash(el, 'fail'); say('Mac offline. Nothing was sent', true); return poll(); }
+  el.classList.add('busy');
+  try {
+    const { status, data } = await call('/api/inbox', { id: item.id }, TAP_WAIT);
+    if (status === 401) { el.classList.remove('busy'); return setState('unpaired'); }
+    flash(el, data.ok ? 'done' : 'fail');
+    say(data.ok ? (data.warning || item.title) : (data.message || 'The Mac refused that tap'), !data.ok);
+  } catch {
+    flash(el, 'fail');
+    say('No answer from the Mac', true);
+  }
+  poll();
+}
+
+function showCount() {
+  const feed = pages.find(p => p.feed === 'inbox'), n = inbox.length;
+  inboxBtn.hidden = !feed || !n || state === 'unpaired';
+  inboxBtn.textContent = n + ' waiting';
+  inboxBtn.classList.toggle('urgent', inbox.some(i => i.state === 'waiting'));
+}
+
 function draw(buttons, grid) {
+  deck.classList.remove('feed');
   if (grid && grid.columns > 0 && grid.rows > 0) {
     deck.style.setProperty('--cols', String(Math.floor(grid.columns)));
     deck.style.setProperty('--rows', String(Math.floor(grid.rows)));
@@ -163,7 +230,9 @@ function show(from) {
   let page = here();
   if (!page) { at = [0, 0]; page = here(); }
   if (!page) return;
-  draw(page.buttons, shape);
+  if (page.feed === 'inbox') drawInbox(); else draw(page.buttons, shape);
+  editBtn.hidden = (state !== 'online' && !editing) || onFeed();
+  showCount();
   const where = $('where'), map = $('map');
   where.hidden = pages.length < 2;
   $('page').textContent = page.name;
@@ -172,13 +241,14 @@ function show(from) {
     const dot = document.createElement('i');
     dot.style.gridColumn = String(p.at[0] - x0 + 1);
     dot.style.gridRow = String(p.at[1] - y0 + 1);
-    if (p === page) dot.className = 'here';
+    dot.className = (p === page ? 'here' : '') + (p.feed === 'inbox' && inbox.length ? ' hot' : '');
     return dot;
   }));
   if (from) {
-    deck.className = '';
+    const feed = deck.classList.contains('feed') ? 'feed ' : '';
+    deck.className = feed;
     void deck.offsetWidth;          // restart the animation
-    deck.className = from;
+    deck.className = feed + from;
   }
 }
 
@@ -187,9 +257,10 @@ function move(dx, dy) {
   if (!to) {
     deck.style.setProperty('--nx', -dx * 10 + 'px');
     deck.style.setProperty('--ny', -dy * 10 + 'px');
-    deck.className = '';
+    const feed = deck.classList.contains('feed') ? 'feed ' : '';
+    deck.className = feed;
     void deck.offsetWidth;
-    deck.className = 'nudge';
+    deck.className = feed + 'nudge';
     return;
   }
   at = to.at.slice();
@@ -243,6 +314,7 @@ async function poll() {
     else {
       shape = data.grid || shape;
       pages = Array.isArray(data.pages) ? data.pages : [{ name: 'Home', at: [0, 0], buttons: data.buttons }];
+      inbox = Array.isArray(data.inbox) ? data.inbox : [];
       show();
       saved.set({ pages, grid: shape });
       keepAwake = data.keepAwake !== false;
@@ -268,6 +340,13 @@ pairForm.addEventListener('submit', async e => {
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { poll(); stayAwake(); } });
 document.addEventListener('pointerdown', stayAwake);
 editBtn.addEventListener('click', () => setEditing(!editing));
+inboxBtn.addEventListener('click', () => {
+  const feed = pages.find(p => p.feed === 'inbox');
+  if (!feed || onFeed()) return;
+  if (editing) setEditing(false);
+  at = feed.at.slice();
+  show('from-left');
+});
 addEventListener('online', poll);
 addEventListener('offline', () => setState('offline'));
 document.addEventListener('contextmenu', e => e.preventDefault());

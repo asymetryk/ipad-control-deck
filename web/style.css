@@ -31,6 +31,11 @@ header p { margin: 0; white-space: nowrap; overflow: hidden; text-overflow: elli
 #note { flex: 1; color: var(--text); text-align: right; }
 #edit { flex: none; margin: -5px -4px 0 0; padding: 5px 14px; border: 0; border-radius: 10px; font: inherit; font-size: 15px;
   color: var(--quiet); background: var(--key); touch-action: manipulation; }
+#inbox { flex: none; margin: -5px 0 0; padding: 5px 14px; border: 0; border-radius: 10px; font: inherit; font-size: 15px;
+  font-weight: 600; color: #0d1a13; background: var(--good); touch-action: manipulation; }
+#inbox.urgent { color: #fff; background: #d8483b; }
+#map i.hot { background: var(--good); }
+#map i.hot.here { box-shadow: 0 0 0 1.5px var(--text); }
 .editing #edit { color: #0d1a13; background: var(--good); }
 #note.bad { color: var(--bad); }
 
@@ -76,6 +81,20 @@ header p { margin: 0; white-space: nowrap; overflow: hidden; text-overflow: elli
 .key.done { box-shadow: inset 0 0 0 3px var(--good); }
 .key.fail { box-shadow: inset 0 0 0 3px var(--bad); }
 .offline .key:not(.empty) { opacity: .42; }
+
+/* The inbox page: cards, three across, in place of buttons. */
+#deck.feed { grid-template: repeat(5, minmax(0, 1fr)) / repeat(3, minmax(0, 1fr)); }
+@media (orientation: portrait) { #deck.feed { grid-template: repeat(8, minmax(0, 1fr)) / repeat(2, minmax(0, 1fr)); } }
+.key.card { align-items: stretch; justify-content: flex-start; gap: 6px; padding: 14px 16px 12px 20px; text-align: left; overflow: hidden; }
+.key.card::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 6px; border-radius: 18px 0 0 18px; background: var(--hue); }
+.key.card.waiting { --hue: #ff6b5e; }
+.key.card.finished { --hue: #5fd0a8; }
+.key.card small { font-size: 13px; font-weight: 600; color: var(--hue); }
+.key.card b { text-align: left; font-size: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.key.card span { color: var(--quiet); font-size: 14px; line-height: 1.3; overflow: hidden; display: -webkit-box;
+  -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; }
+.calm { grid-column: 1 / -1; grid-row: 1 / -1; margin: auto; color: var(--quiet); font-size: 20px; }
+.calm.more { grid-column: auto; grid-row: auto; font-size: 16px; }
 
 #pair { margin: auto; width: min(380px, 100%); }
 #pair h1 { margin: 0 0 8px; font-size: 28px; }

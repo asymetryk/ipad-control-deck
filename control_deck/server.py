@@ -9,6 +9,7 @@ from urllib.parse import urlsplit
 
 from . import __version__
 from .config import GRID, image_source, layout, pages
+from .inbox import Inbox
 
 WEB = Path(__file__).resolve().parent.parent / "web"
 FILES = {"/": ("index.html", "text/html; charset=utf-8"),
@@ -62,8 +63,9 @@ class Icons:
         return self.mac.icon({"path": app} if app[0] in "/~" else {"bundleId": app})
 
 
-def make_server(store, auth, runner, port=None):
+def make_server(store, auth, runner, port=None, inbox=None):
     icons = Icons(store, runner.mac)
+    inbox = inbox or Inbox(store.path.parent)
 
     class Handler(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
@@ -119,8 +121,10 @@ def make_server(store, auth, runner, port=None):
                     return self.refuse(401, "not_paired")
                 cfg = store.get()
                 return self.reply(200, {"ok": True, "version": __version__, "buttons": layout(cfg), "grid": cfg.get("grid", GRID),
-                                        "pages": [{"name": p["name"], "at": p["at"], "buttons": layout(cfg, p["buttons"])}
+                                        "pages": [dict({"name": p["name"], "at": p["at"], "buttons": layout(cfg, p["buttons"])},
+                                                       **({"feed": p["feed"]} if p.get("feed") else {}))
                                                   for p in pages(cfg)],
+                                        "inbox": inbox.public(),
                                         "keepAwake": cfg.get("keepAwake", True),
                                         "demo": runner.mac.simulated, "configError": bool(store.error)})
             found = ICON_RE.match(path)
@@ -140,7 +144,7 @@ def make_server(store, auth, runner, port=None):
             if origin not in self.origins() or self.headers.get("X-Control-Deck") != "1":
                 return self.refuse(403, "bad_origin")
             path = urlsplit(self.path).path
-            if path not in ("/api/pair", "/api/tap", "/api/order"):
+            if path not in ("/api/pair", "/api/tap", "/api/order", "/api/inbox"):
                 return self.refuse(404, "not_found")
             device = self.device()
             if path != "/api/pair" and not device:
@@ -168,6 +172,8 @@ def make_server(store, auth, runner, port=None):
                 return self.reply(200, {"ok": True})
             if set(body) != {"id"}:
                 return self.refuse(400, "bad_request")
+            if path == "/api/inbox":
+                return self.reply(200, runner.open_item(inbox, body["id"]))
             result = runner.tap(body["id"])
             self.reply(404 if result["code"] == "unknown_action" else 200, result)
 
