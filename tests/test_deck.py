@@ -310,6 +310,44 @@ class Http(Base):
         for p in ("/../config.sample.json", "/config.json", "/%2e%2e/deck"):
             self.assertEqual(self.req("GET", p)[0], 404)
 
+    def test_reorder_needs_pairing_and_every_id_once(self):
+        ids = [b["id"] for b in self.cfg["buttons"]]
+        swapped = [ids[1], ids[0]] + ids[2:]
+        self.assertEqual(self.req("POST", "/api/order", {"ids": swapped})[0], 401)
+        c = self.cookie()
+        for bad in (ids[:-1], ids[:-1] + ["nope"], ids[:-1] + [ids[0]], "x", [1] * 24):
+            self.assertEqual(self.req("POST", "/api/order", {"ids": bad}, Cookie=c)[0], 400)
+        self.assertEqual(self.req("POST", "/api/order", {"ids": swapped, "x": 1}, Cookie=c)[0], 400)
+        self.assertEqual(self.req("POST", "/api/order", {"ids": swapped}, Cookie=c)[0], 200)
+        saved = json.loads((self.home / "config.json").read_text())
+        self.assertEqual([b["id"] for b in saved["buttons"]], swapped)
+        self.assertEqual(saved["buttons"][0]["target"], self.cfg["buttons"][1]["target"])
+        _, d, _ = self.req("GET", "/api/state", Cookie=c)
+        self.assertEqual([b["id"] for b in json.loads(d)["buttons"]], swapped)
+
+    def test_icons(self):
+        png = b"\x89PNG\r\n\x1a\n" + b"x" * 20
+        self.mac.icon = lambda target, size=256: png
+        self.assertEqual(self.req("GET", "/icon/safari.png")[0], 401)
+        c = self.cookie()
+        s, d, r = self.req("GET", "/icon/safari.png", Cookie=c)
+        self.assertEqual((s, d, r.getheader("Content-Type")), (200, png, "image/png"))
+        self.assertEqual(self.req("GET", "/icon/gmail.png", Cookie=c)[0], 404)       # a tab has no app icon
+        self.assertEqual(self.req("GET", "/icon/nope.png", Cookie=c)[0], 404)
+        (self.home / "icons").mkdir()
+        (self.home / "icons" / "mine.png").write_bytes(png + b"mine")
+        (self.home / "icons" / "fake.png").write_bytes(b"not a png")
+        self.set("gmail", image="mine.png"); self.set("calendar", image="fake.png")
+        time.sleep(0.01)
+        self.assertEqual(self.req("GET", "/icon/gmail.png", Cookie=c)[1], png + b"mine")
+        self.assertEqual(self.req("GET", "/icon/calendar.png", Cookie=c)[0], 404)
+        _, d, _ = self.req("GET", "/api/state", Cookie=c)
+        marks = {b["id"]: b["image"] for b in json.loads(d)["buttons"]}
+        self.assertTrue(marks["safari"] and marks["gmail"]); self.assertEqual(marks["left"], "")
+        self.assertNotIn(b"mine.png", d)
+        bad = copy.deepcopy(self.cfg); bad["buttons"][0]["image"] = "../x.png"
+        with self.assertRaises(ConfigError): validate(bad)
+
 
 if __name__ == "__main__":
     unittest.main()

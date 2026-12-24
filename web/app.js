@@ -1,8 +1,9 @@
 'use strict';
 const $ = id => document.getElementById(id);
-const deck = $('deck'), statusEl = $('status'), note = $('note'), pairForm = $('pair');
+const deck = $('deck'), statusEl = $('status'), note = $('note'), pairForm = $('pair'), editBtn = $('edit');
 const POLL = 5000, STATE_WAIT = 3000, TAP_WAIT = 45000;
 let state = 'connecting', drawn = '', noteTimer, pollTimer, polling = false;
+let current = [], editing = false, picked = null, keepAwake = true, lock = null;
 
 const saved = {
   get() { try { return JSON.parse(localStorage.getItem('layout')); } catch { return null; } },
@@ -33,6 +34,7 @@ function setState(next, demo) {
   document.body.classList.toggle('offline', next === 'offline');
   pairForm.hidden = next !== 'unpaired';
   deck.hidden = next === 'unpaired';
+  editBtn.hidden = next !== 'online' && !editing;
 }
 
 function say(text, bad) {
@@ -46,6 +48,8 @@ function draw(buttons) {
   const key = JSON.stringify(buttons);
   if (key === drawn) return;
   drawn = key;
+  current = buttons;
+  picked = null;
   deck.replaceChildren(...buttons.map(b => {
     const el = document.createElement('button');
     el.type = 'button';
@@ -56,15 +60,24 @@ function draw(buttons) {
     svg.setAttribute('viewBox', '0 0 24 24');
     svg.setAttribute('aria-hidden', 'true');
     svg.innerHTML = Object.hasOwn(ICONS, b.icon) ? ICONS[b.icon] : ICONS.square;
+    let art = svg;
+    if (b.image) {
+      // The app's own icon, sent by the Mac. If it cannot load, the drawn icon takes its place.
+      art = document.createElement('img');
+      art.alt = '';
+      art.draggable = false;
+      art.addEventListener('error', () => art.replaceWith(svg));
+      art.src = '/icon/' + b.id + '.png?v=' + encodeURIComponent(b.image);
+    }
     const label = document.createElement('b');
     label.textContent = b.label;
-    el.append(svg, label);
+    el.append(art, label);
     if (!b.ready) {
       const s = document.createElement('small');
       s.textContent = 'Not set up';
       el.append(s);
     }
-    el.addEventListener('click', () => tap(el, b));
+    el.addEventListener('click', () => (editing ? pick(el, b) : tap(el, b)));
     return el;
   }));
 }
@@ -95,6 +108,48 @@ async function tap(el, b) {
   }
 }
 
+// Rearranging: tap Edit, tap one button, then tap the place it should go. The two swap.
+function setEditing(on) {
+  editing = on;
+  picked = null;
+  document.body.classList.toggle('editing', on);
+  editBtn.textContent = on ? 'Done' : 'Edit';
+  editBtn.setAttribute('aria-pressed', String(on));
+  deck.querySelectorAll('.picked').forEach(k => k.classList.remove('picked'));
+  clearTimeout(noteTimer);
+  note.classList.remove('bad');
+  note.textContent = on ? 'Tap a button, then tap where it should go' : '';
+  if (!on) setState(state, statusEl.lastElementChild.textContent === 'Demo mode');
+}
+
+async function pick(el, b) {
+  if (picked === null) { picked = b.id; el.classList.add('picked'); return; }
+  if (picked === b.id) { picked = null; el.classList.remove('picked'); return; }
+  if (state !== 'online') { setEditing(false); return say('Mac offline. Nothing was moved', true); }
+  const ids = current.map(x => x.id), i = ids.indexOf(picked), j = ids.indexOf(b.id);
+  const before = current, next = current.slice();
+  [next[i], next[j]] = [next[j], next[i]];
+  draw(next);
+  try {
+    const { data } = await call('/api/order', { ids: next.map(x => x.id) }, STATE_WAIT * 2);
+    if (!data.ok) throw new Error('refused');
+    saved.set(next);
+    note.textContent = 'Moved. Tap another, or Done';
+  } catch {
+    draw(before);
+    say('The Mac did not save that move', true);
+  }
+}
+
+// Keeps the iPad screen on while the deck is showing. Safari drops the lock whenever the app is hidden.
+async function stayAwake() {
+  if (!keepAwake || lock || document.hidden || !('wakeLock' in navigator)) return;
+  try {
+    lock = await navigator.wakeLock.request('screen');
+    lock.addEventListener('release', () => { lock = null; });
+  } catch { /* low power mode, or not allowed yet: the next tap tries again */ }
+}
+
 async function poll() {
   if (polling) return;
   polling = true;
@@ -107,6 +162,8 @@ async function poll() {
       draw(data.buttons);
       saved.set(data.buttons);
       setState('online', data.demo);
+      keepAwake = data.keepAwake !== false;
+      if (keepAwake) stayAwake(); else if (lock) lock.release();
       if (data.configError) say('The Mac config has an error. Using the last good one', true);
     }
   } catch { setState('offline'); }
@@ -124,7 +181,9 @@ pairForm.addEventListener('submit', async e => {
   } catch { $('pair-error').textContent = 'No answer from the Mac.'; }
 });
 
-document.addEventListener('visibilitychange', () => { if (!document.hidden) poll(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { poll(); stayAwake(); } });
+document.addEventListener('pointerdown', stayAwake);
+editBtn.addEventListener('click', () => setEditing(!editing));
 addEventListener('online', poll);
 addEventListener('offline', () => setState('offline'));
 document.addEventListener('contextmenu', e => e.preventDefault());

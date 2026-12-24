@@ -1,12 +1,14 @@
 """HTTP service. Serves the web app and accepts only paired, same-origin button taps."""
 import json
+import re
+import threading
 from http.cookies import SimpleCookie, CookieError
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
 
 from . import __version__
-from .config import layout
+from .config import image_source, layout
 
 WEB = Path(__file__).resolve().parent.parent / "web"
 FILES = {"/": ("index.html", "text/html; charset=utf-8"),
@@ -19,6 +21,7 @@ FILES = {"/": ("index.html", "text/html; charset=utf-8"),
          "/icon-512.png": ("icon-512.png", "image/png")}
 CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; "
        "manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
+ICON_RE = re.compile(r"^/icon/([a-z0-9][a-z0-9-]{0,39})\.png$")
 COOKIE = "deck"
 MAX_BODY = 2048
 
@@ -28,7 +31,36 @@ def allowed_origins(cfg):
     return set(cfg.get("origins", [])) | {"http://localhost:%d" % port, "http://127.0.0.1:%d" % port}
 
 
+class Icons:
+    """Button pictures: a PNG from the icons folder, or the app's own icon. Kept in memory."""
+
+    def __init__(self, store, mac):
+        self.store, self.mac, self.lock, self.cache = store, mac, threading.Lock(), {}
+
+    def get(self, button):
+        src = image_source(button)
+        if not src:
+            return None
+        with self.lock:
+            if src not in self.cache:
+                if len(self.cache) > 200:
+                    self.cache.clear()
+                self.cache[src] = self._load(src, button)
+            return self.cache[src]
+
+    def _load(self, src, button):
+        if src.startswith("file:"):
+            try:
+                data = (self.store.path.parent / "icons" / button["image"]).read_bytes()
+            except OSError:
+                return None
+            return data if data[:8] == b"\x89PNG\r\n\x1a\n" and len(data) <= 2_000_000 else None
+        return self.mac.icon(button["target"])
+
+
 def make_server(store, auth, runner, port=None):
+    icons = Icons(store, runner.mac)
+
     class Handler(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
         server_version = "ControlDeck"
@@ -83,7 +115,16 @@ def make_server(store, auth, runner, port=None):
                     return self.refuse(401, "not_paired")
                 cfg = store.get()
                 return self.reply(200, {"ok": True, "version": __version__, "buttons": layout(cfg),
+                                        "keepAwake": cfg.get("keepAwake", True),
                                         "demo": runner.mac.simulated, "configError": bool(store.error)})
+            found = ICON_RE.match(path)
+            if found:
+                if not self.device():
+                    return self.refuse(401, "not_paired")
+                button = store.button(found.group(1))
+                data = icons.get(button) if button else None
+                if data:
+                    return self.reply(200, data, "image/png")
             self.refuse(404, "not_found")
 
         def do_POST(self):
@@ -93,10 +134,10 @@ def make_server(store, auth, runner, port=None):
             if origin not in self.origins() or self.headers.get("X-Control-Deck") != "1":
                 return self.refuse(403, "bad_origin")
             path = urlsplit(self.path).path
-            if path not in ("/api/pair", "/api/tap"):
+            if path not in ("/api/pair", "/api/tap", "/api/order"):
                 return self.refuse(404, "not_found")
             device = self.device()
-            if path == "/api/tap" and not device:
+            if path != "/api/pair" and not device:
                 return self.refuse(401, "not_paired")
             try:
                 size = int(self.headers.get("Content-Length", ""))
@@ -115,6 +156,10 @@ def make_server(store, auth, runner, port=None):
                 if origin.startswith("https://"):
                     cookie += "; Secure"
                 return self.reply(200, {"ok": True}, extra=(("Set-Cookie", cookie),))
+            if path == "/api/order":
+                if set(body) != {"ids"} or not store.reorder(body["ids"]):
+                    return self.refuse(400, "bad_request")
+                return self.reply(200, {"ok": True})
             if set(body) != {"id"}:
                 return self.refuse(400, "bad_request")
             result = runner.tap(body["id"])

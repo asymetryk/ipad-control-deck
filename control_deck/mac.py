@@ -1,7 +1,9 @@
 """The only module that touches macOS. Fixed commands, argument lists, no shell."""
 import json
 import plistlib
+import os
 import subprocess
+import tempfile
 from pathlib import Path
 
 HELPER = Path(__file__).with_name("helper.js")
@@ -64,6 +66,26 @@ class Mac:
             self._open("-n", "-b", EDGE, "--args", "--profile-directory=" + profile, url)
         else:
             self._open("-b", EDGE, url)
+
+    def icon(self, target, size=256):
+        """The app's own icon as PNG bytes, or None."""
+        fd, out = tempfile.mkstemp(suffix=".png")
+        os.close(fd)
+        try:
+            args = {"path": str(Path(target["path"]).expanduser())} if target.get("path") else {"bundleId": target["bundleId"]}
+            r = self._script("icon", out=out, **args)
+            if not r.get("ok"):
+                return None
+            if r.get("size", 0) > size:
+                subprocess.run(["/usr/bin/sips", "-Z", str(size), out], capture_output=True, timeout=20)
+            return Path(out).read_bytes() or None
+        except (MacError, OSError, subprocess.SubprocessError):
+            return None
+        finally:
+            try:
+                os.unlink(out)
+            except OSError:
+                pass
 
     def state(self, bid): return self._script("state", bundleId=bid)
     def focus(self, bid): return self._script("focus", bundleId=bid)["ok"]

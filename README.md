@@ -45,7 +45,10 @@ Without them a tap still opens the app, and the iPad says that control is limite
 
 ## Change the buttons
 
-Edit `~/.config/control-deck/config.json`. Changes appear within about five seconds.
+To rearrange them, tap **Edit** on the iPad, tap a button, then tap the place it should go. The two swap, and the Mac
+saves the new order. Tap **Done** to finish.
+
+For everything else, edit `~/.config/control-deck/config.json`. Changes appear within about five seconds.
 If the file has a mistake, the last good version stays in use. Buttons with a suggested target only
 need `"enabled": true`.
 
@@ -59,6 +62,10 @@ need `"enabled": true`.
 - `window`: `"follow"` goes to the window wherever it is. `"bring"` moves a normal window to the preferred display.
 - Window buttons act on the front window of whatever app is in front on the Mac. `left`, `right` and `maximize`
   fill half or all of the display the window is on. `center` moves it to the preferred display at the same size.
+- Icons: app buttons show the app's own icon, read from the Mac. Add `"appIcon": false` to a button to keep the drawn one.
+  For any button, `"image": "name.png"` uses a PNG you put in `~/.config/control-deck/icons/`.
+- `keepAwake` (top level): the iPad screen stays on while the deck is showing. Set it to `false` to let it sleep.
+  Safari only allows this on recent iPadOS, and not in Low Power Mode. Otherwise set Auto-Lock to Never on the iPad.
 - `match`: extra address prefixes that count as the same page, for sites that redirect.
 - `profile`: Edge's folder name, shown under "Profile path" at `edge://version`.
 - `display` (top level): `{"prefer": "center"}`, `{"prefer": "main"}` or `{"prefer": "name", "name": "DELL U2723QE"}`.
@@ -78,6 +85,7 @@ need `"enabled": true`.
 
 - The helper listens only on the Mac itself. Tailscale Serve adds HTTPS for your own tailnet. Never use Tailscale Funnel with it.
 - Every tap needs a paired device, the right address and a button ID from the config. The iPad cannot send commands, paths or URLs.
+  Rearranging sends only the same button IDs in a new order.
 - Device keys are stored on the Mac as hashes. `./deck devices` lists them and `./deck revoke ID` removes one.
 - Taps are never saved up while the Mac is offline.
 

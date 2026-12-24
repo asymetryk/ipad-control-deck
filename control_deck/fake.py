@@ -90,6 +90,9 @@ class FakeMac:
                 return dict(bundleId=bid, window=dict(ws[0]) if ws else None)
         return dict(bundleId=None, window=None)
 
+    def icon(self, target, size=256):
+        return None
+
     def displays(self):
         return self.screens
 

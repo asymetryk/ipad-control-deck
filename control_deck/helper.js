@@ -76,6 +76,25 @@ var OPS = {
     return { ok: true };
   },
 
+  // Writes the app's own icon to a PNG file. Needs no permissions.
+  icon: function (a) {
+    ObjC.import('AppKit');
+    var ws = $.NSWorkspace.sharedWorkspace, path = a.path;
+    if (!path) {
+      var u = ws.URLForApplicationWithBundleIdentifier(a.bundleId);
+      if (!u || u.isNil()) return { ok: false };
+      path = ObjC.unwrap(u.path);
+    }
+    var reps = $.NSBitmapImageRep.imageRepsWithData(ws.iconForFile(path).TIFFRepresentation), best = null;
+    for (var i = 0; i < reps.count; i++) {
+      var r = reps.objectAtIndex(i);
+      if (!best || Number(r.pixelsWide) > Number(best.pixelsWide)) best = r;
+    }
+    if (!best) return { ok: false };
+    var png = best.representationUsingTypeProperties($.NSBitmapImageFileTypePNG, $.NSDictionary.dictionary);
+    return { ok: !!png.writeToFileAtomically(a.out, true), size: Number(best.pixelsWide) };
+  },
+
   // AppKit measures from the bottom left of the main display; windows use top left.
   displays: function () {
     ObjC.import('AppKit');

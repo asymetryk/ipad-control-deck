@@ -1,4 +1,5 @@
 """Load and validate the deck config. Bad edits never replace a working config."""
+import hashlib
 import json
 import os
 import re
@@ -13,6 +14,7 @@ TYPES = ("app", "webapp", "edge-tab", "window")
 WINDOW_ACTIONS = ("left", "right", "maximize", "center")
 ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,39}$")
 PROFILE_RE = re.compile(r"^[A-Za-z0-9 _.]{1,60}$")
+IMAGE_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,60}\.png$")
 BUNDLE_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9.-]{1,200}$")
 
 
@@ -75,6 +77,7 @@ def validate(cfg):
     for o in origins:
         _need(http_url(o) and urlsplit(o).path == "" and "*" not in o,
               f"origin {o!r} must look like https://name:port with no path")
+    _need(isinstance(cfg.get("keepAwake", True), bool), "keepAwake must be true or false")
     display = cfg.get("display", {"prefer": "center"})
     _need(isinstance(display, dict) and display.get("prefer") in ("center", "main", "name"),
           "display.prefer must be center, main or name")
@@ -91,6 +94,9 @@ def validate(cfg):
         label = b.get("label")
         _need(isinstance(label, str) and 0 < len(label) <= 24, f"{bid}: label must be 1-24 characters")
         _need(isinstance(b.get("enabled", False), bool), f"{bid}: enabled must be true or false")
+        image = b.get("image", "")
+        _need(image == "" or (isinstance(image, str) and IMAGE_RE.match(image)),
+              f"{bid}: image must be a .png file name in the icons folder")
         if b.get("target") is not None:
             check_target(b["target"], bid)
         _need(not b.get("enabled") or b.get("target"), f"{bid}: enabled but has no target")
@@ -127,6 +133,25 @@ class ConfigStore:
                     self.error = str(e)
             return self.data
 
+    def reorder(self, ids):
+        """Puts the buttons in a new order. The list must hold every current ID exactly once."""
+        with self.lock:
+            try:
+                cfg = validate(json.loads(self.path.read_text("utf-8")))
+            except (OSError, ValueError):
+                return False
+            by_id = {b["id"]: b for b in cfg["buttons"]}
+            if (not isinstance(ids, list) or len(ids) != len(by_id)
+                    or not all(isinstance(i, str) for i in ids) or set(ids) != set(by_id)):
+                return False
+            cfg["buttons"] = [by_id[i] for i in ids]
+            tmp = self.path.with_name(self.path.name + ".tmp")
+            tmp.write_text(json.dumps(cfg, indent=2, ensure_ascii=False) + "\n", "utf-8")
+            os.chmod(tmp, 0o600)
+            os.replace(tmp, self.path)
+            self.data, self.error, self.stamp = cfg, None, self._stat()
+            return True
+
     def button(self, bid):
         for b in self.get()["buttons"]:
             if b["id"] == bid:
@@ -137,5 +162,22 @@ class ConfigStore:
 def layout(cfg):
     """What the iPad may see: no paths, URLs or bundle IDs."""
     return [{"id": b["id"], "label": b["label"], "icon": b.get("icon", "square"),
-             "color": b.get("color", ""), "ready": bool(b.get("enabled") and b.get("target"))}
+             "color": b.get("color", ""), "ready": bool(b.get("enabled") and b.get("target")),
+             "image": image_stamp(b)}
             for b in cfg["buttons"]]
+
+
+def image_source(b):
+    """What a button's picture comes from: its own image file, else its app. '' means a drawn icon."""
+    if b.get("image"):
+        return "file:" + b["image"]
+    t = b.get("target") or {}
+    if t.get("type") in ("app", "webapp") and b.get("appIcon", True):
+        return "app:" + (t.get("path") or t.get("bundleId"))
+    return ""
+
+
+def image_stamp(b):
+    """A short tag that changes when the picture's source does. It gives nothing away about the source."""
+    src = image_source(b)
+    return hashlib.sha256(src.encode()).hexdigest()[:10] if src else ""
