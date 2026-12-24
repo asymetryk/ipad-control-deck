@@ -78,6 +78,14 @@ class Mac:
         """Hands a web or app link to macOS, which opens it in whatever app owns it."""
         self._open(link)
 
+    def terminal_tab(self, tty): return self._script("terminalTab", tty=tty)["ok"]
+
+    def open_in(self, bid, folder):
+        """Has an app open a folder; an editor that already has it open brings that window forward."""
+        if not Path(folder).is_dir():
+            raise MacError("invalid_target", "That folder is no longer on the Mac")
+        self._open("-b", bid, folder)
+
     def open_edge_profile(self, profile):
         self._open("-n", "-b", EDGE, "--args", "--profile-directory=" + profile)
 

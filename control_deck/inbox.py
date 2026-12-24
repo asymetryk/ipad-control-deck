@@ -14,6 +14,8 @@ KEEP = 7 * 24 * 3600      # an item nobody opened is dropped after a week
 MOST = 60
 BUNDLE_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9.-]{1,120}$")
 LINK_RE = re.compile(r"^(?!file:)[a-z][a-z0-9+.-]{1,30}://[!-~]{1,400}$")     # a web or app link, never a file
+TTY_RE = re.compile(r"^/dev/ttys?[0-9]{1,5}$")
+EDITORS = ("vscode", "cursor", "windsurf")     # TERM_PROGRAM of editors whose terminal sits inside a folder's window
 DESKTOP_RE = re.compile(r"^local_[A-Za-z0-9-]{1,64}$")
 DESKTOP_SESSIONS = "~/Library/Application Support/Claude/claude-code-sessions"
 
@@ -53,13 +55,15 @@ class Inbox:
             return []
         return [i for i in data if isinstance(i, dict) and isinstance(i.get("id"), str)] if isinstance(data, list) else []
 
-    def put(self, key, state, title, detail="", app="", link=""):
+    def put(self, key, state, title, detail="", app="", link="", tty="", folder=""):
         if state not in STATES:
             raise ValueError("state must be one of " + ", ".join(STATES))
         now, iid = self.clock(), item_id(key)
         item = {"id": iid, "state": state, "title": _line(title, 40) or "Untitled", "detail": _line(detail, 120),
                 "app": app if BUNDLE_RE.match(app or "") else "",
-                "link": link if LINK_RE.match(link or "") else "", "since": now}
+                "link": link if LINK_RE.match(link or "") else "",
+                "tty": tty if TTY_RE.match(tty or "") else "",
+                "folder": folder if str(folder or "").startswith("/") and len(folder) < 500 else "", "since": now}
 
         def change(items):
             old = next((i for i in items if i["id"] == iid), None)
@@ -88,6 +92,16 @@ class Inbox:
         now = self.clock()
         return [{"id": i["id"], "state": i["state"], "title": i["title"], "detail": i.get("detail", ""),
                  "minutes": max(0, int((now - i.get("since", now)) // 60))} for i in self.items()]
+
+
+def where(event, env, tty=""):
+    """Where a command-line session lives, so a tap can go back to it: a Terminal tab, or an editor's folder window."""
+    program = str(env.get("TERM_PROGRAM") or "").lower()
+    if program == "apple_terminal" and TTY_RE.match(tty or ""):
+        return {"tty": tty}
+    if program in EDITORS and isinstance(event, dict) and str(event.get("cwd") or "").startswith("/"):
+        return {"folder": str(event["cwd"])}
+    return {}
 
 
 def desktop_session(env, root=DESKTOP_SESSIONS):

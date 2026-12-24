@@ -102,16 +102,22 @@ class Runner:
         item = inbox.get(iid) if isinstance(iid, str) else None
         if not item:
             return {"ok": False, "code": "gone", "message": "That one is no longer waiting"}
+        code = ""
         try:
             with self.work:
                 if item.get("link"):
                     self.mac.open_link(item["link"])
+                elif item.get("tty") and self.mac.terminal_tab(item["tty"]):
+                    code = "opened"
+                elif item.get("folder") and item.get("app"):
+                    self.mac.open_in(item["app"], item["folder"])
+                    code = "opened"
                 elif item.get("app"):
                     self._app({"type": "app", "bundleId": item["app"]}, item["app"])
         except MacError as e:
             return {"ok": False, "code": e.code, "message": str(e)}
         inbox.clear(iid=iid)
-        code = "opened" if item.get("link") else "focused" if item.get("app") else "cleared"
+        code = code or ("opened" if item.get("link") else "focused" if item.get("app") else "cleared")
         return {"ok": True, "code": code, "message": item["title"],
                 "warning": "" if code != "cleared" else "Cleared. It did not say where it came from"}
 

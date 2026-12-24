@@ -6,7 +6,7 @@ from control_deck.actions import Runner, pick_display, url_matches
 from control_deck.auth import Auth
 from control_deck.config import SAMPLE, ConfigError, ConfigStore, pages, parse_keys, validate
 from control_deck.fake import FakeMac
-from control_deck.inbox import Inbox, from_claude_code, item_id
+from control_deck.inbox import Inbox, from_claude_code, item_id, where
 from control_deck.mac import EDGE, explain
 from control_deck.server import make_server
 
@@ -371,6 +371,22 @@ class Waiting(Base):
         self.assertNotIn("link", self.inbox.public()[0])
         self.assertEqual(self.run_.open_item(self.inbox, "a")["code"], "opened")
         self.assertIn(("link", "example://thread/42?x=1"), self.mac.calls)
+
+    def test_a_command_line_session_goes_back_to_its_tab_or_folder(self):
+        event = {"session_id": "s1", "cwd": "/work/app"}
+        self.assertEqual(where(event, {"TERM_PROGRAM": "Apple_Terminal"}, "/dev/ttys004"), {"tty": "/dev/ttys004"})
+        self.assertEqual(where(event, {"TERM_PROGRAM": "Apple_Terminal"}, "/dev/../x"), {})
+        self.assertEqual(where(event, {"TERM_PROGRAM": "vscode"}, "/dev/ttys004"), {"folder": "/work/app"})
+        self.assertEqual(where(event, {}, "/dev/ttys004"), {})
+        self.mac.ttys = ("/dev/ttys004",)
+        self.inbox.put("a", "done", "A", app="com.example.term", tty="/dev/ttys004")
+        self.inbox.put("b", "done", "B", app="com.example.app", tty="/dev/ttys009")
+        self.inbox.put("c", "done", "C", app="com.example.editor", folder="/work/app")
+        self.assertEqual(self.run_.open_item(self.inbox, "a")["code"], "opened")
+        self.assertEqual(self.run_.open_item(self.inbox, "b")["code"], "focused")     # its tab is gone: the app at least
+        self.assertEqual(self.run_.open_item(self.inbox, "c")["code"], "opened")
+        self.assertIn(("open_in", "com.example.editor", "/work/app"), self.mac.calls)
+        self.assertEqual(set(self.inbox.put("d", "done", "D") and self.inbox.public()[0]), {"id", "state", "title", "detail", "minutes"})
 
     def test_a_desktop_session_gets_its_own_link_and_title(self):
         sid = "local_12ab-34cd"

@@ -174,5 +174,24 @@ var OPS = {
       return { ok: true };
     }
     return { ok: false };
+  },
+
+  // Shows the Terminal tab that runs on one tty, which is how a command-line session says where it lives.
+  terminalTab: function (a) {
+    var app = Application('com.apple.Terminal');
+    if (!app.running()) return { ok: false };
+    var ws = app.windows();
+    for (var i = 0; i < ws.length; i++) {
+      var ttys;
+      try { ttys = ws[i].tabs.tty(); } catch (e) { continue; }
+      var n = ttys.indexOf(a.tty);
+      if (n < 0) continue;
+      ws[i].tabs[n].selected = true;
+      if (ws[i].miniaturized()) ws[i].miniaturized = false;
+      ws[i].index = 1;
+      app.activate();
+      return { ok: true };
+    }
+    return { ok: false };
   }
 };

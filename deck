@@ -15,7 +15,7 @@ from control_deck.actions import Runner, pick_display          # noqa: E402
 from control_deck.auth import CODE_LIFE, Auth                  # noqa: E402
 from control_deck.config import HOME, SAMPLE, ConfigError, ConfigStore, pages, validate  # noqa: E402
 from control_deck.fake import FakeMac                          # noqa: E402
-from control_deck.inbox import STATES, Inbox, from_claude_code  # noqa: E402
+from control_deck.inbox import STATES, Inbox, from_claude_code, where  # noqa: E402
 from control_deck.mac import Mac, MacError                     # noqa: E402
 from control_deck.server import allowed_origins, make_server   # noqa: E402
 
@@ -274,14 +274,33 @@ def inbox(_):
         print("Nothing is waiting")
 
 
+def own_tty():
+    """The terminal this command was started from, even when its input and output are pipes or it runs detached."""
+    pid = os.getpid()
+    try:
+        for _ in range(5):
+            r = subprocess.run(["/bin/ps", "-o", "tty=,ppid=", "-p", str(pid)], capture_output=True, text=True, timeout=5)
+            name, parent = r.stdout.split()
+            if "?" not in name:
+                return "/dev/" + name
+            pid = int(parent)
+            if pid <= 1:
+                break
+    except (OSError, ValueError, subprocess.SubprocessError):
+        pass
+    return ""
+
+
 def hook(_):
     """Never fails and never prints: a hook must not get in the way of the session that ran it."""
     try:
-        action, key, title, detail, link = from_claude_code(json.load(sys.stdin), os.environ)
+        event = json.load(sys.stdin)
+        action, key, title, detail, link = from_claude_code(event, os.environ)
         if action == "clear":
             Inbox(HOME).clear(key)
         elif action:
-            Inbox(HOME).put(key, action, title, detail, os.environ.get("__CFBundleIdentifier", ""), link)
+            spot = {} if link else where(event, os.environ, own_tty())
+            Inbox(HOME).put(key, action, title, detail, os.environ.get("__CFBundleIdentifier", ""), link, **spot)
     except Exception:
         pass
 

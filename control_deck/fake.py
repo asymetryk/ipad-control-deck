@@ -96,6 +96,14 @@ class FakeMac:
             raise MacError("invalid_target", "Folder not found on the Mac. Check its path")
         self.calls.append(("folder", path))
 
+    def terminal_tab(self, tty):
+        self._gate()
+        self.calls.append(("tty", tty))
+        return tty in getattr(self, "ttys", ())
+
+    def open_in(self, bid, folder):
+        self.calls.append(("open_in", bid, folder))
+
     def open_link(self, link):
         self._gate()
         self.calls.append(("link", link))

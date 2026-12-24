@@ -124,7 +124,8 @@ For Claude Code, add `./deck hook` as a command hook for `Stop`, `Notification` 
 `~/.claude/settings.json`, using the full path to `deck`. A session that ends its turn shows as finished (or as
 needing you, if its last line is a question), a permission prompt shows as needing you, and typing in the session
 clears it. A session that runs in the Claude desktop app gets the app's title for it, and a tap opens that exact
-session. Sessions that run somewhere else, such as in the cloud, do not run hooks on this Mac.
+session. One started in Terminal goes back to its own tab, and one started in an editor's terminal (VS Code,
+Cursor, Windsurf) brings forward the window for that folder. Sessions that run somewhere else, such as in the cloud, do not run hooks on this Mac.
 
 ## Limits
 
