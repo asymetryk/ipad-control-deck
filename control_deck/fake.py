@@ -90,6 +90,11 @@ class FakeMac:
                 return dict(bundleId=bid, window=dict(ws[0]) if ws else None)
         return dict(bundleId=None, window=None)
 
+    def keys(self, mods, key, presses=1):
+        self._gate()
+        self.calls.append(("keys", [m[0] for m in mods], key, presses))
+        return True
+
     def icon(self, target, size=256):
         return None
 

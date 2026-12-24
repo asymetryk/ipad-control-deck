@@ -8,7 +8,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from . import __version__
-from .config import image_source, layout
+from .config import GRID, image_source, layout
 
 WEB = Path(__file__).resolve().parent.parent / "web"
 FILES = {"/": ("index.html", "text/html; charset=utf-8"),
@@ -114,7 +114,7 @@ def make_server(store, auth, runner, port=None):
                 if not self.device():
                     return self.refuse(401, "not_paired")
                 cfg = store.get()
-                return self.reply(200, {"ok": True, "version": __version__, "buttons": layout(cfg),
+                return self.reply(200, {"ok": True, "version": __version__, "buttons": layout(cfg), "grid": cfg.get("grid", GRID),
                                         "keepAwake": cfg.get("keepAwake", True),
                                         "demo": runner.mac.simulated, "configError": bool(store.error)})
             found = ICON_RE.match(path)

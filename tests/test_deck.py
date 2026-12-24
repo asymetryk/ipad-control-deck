@@ -4,7 +4,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from control_deck.actions import Runner, pick_display, url_matches
 from control_deck.auth import Auth
-from control_deck.config import SAMPLE, ConfigError, ConfigStore, validate
+from control_deck.config import SAMPLE, ConfigError, ConfigStore, parse_keys, validate
 from control_deck.fake import FakeMac
 from control_deck.mac import EDGE, explain
 from control_deck.server import make_server
@@ -50,7 +50,7 @@ class Config(Base):
 
     def test_sample(self):
         ready = [b["id"] for b in self.cfg["buttons"] if b["enabled"]]
-        self.assertEqual(ready, ["safari", "chatgpt", "edge"])
+        self.assertEqual(sorted(ready), ["chatgpt", "edge", "safari"])
 
     def test_rejects(self):
         b = lambda c: c["buttons"][0]
@@ -70,6 +70,48 @@ class Config(Base):
         (self.home / "config.json").write_text("{ broken")
         self.assertEqual(self.store.button("safari")["label"], "Renamed")
         self.assertTrue(self.store.error)
+
+
+class Grid(Base):
+    def test_other_sizes(self):
+        c = copy.deepcopy(self.cfg)
+        c["grid"] = {"columns": 7, "rows": 5}
+        with self.assertRaises(ConfigError): validate(c)          # 24 buttons do not fill 35 places
+        c["buttons"] += [{"id": "spare-%d" % i, "label": "Spare", "enabled": False, "target": None} for i in range(11)]
+        validate(c)
+        for bad in ({"columns": 9, "rows": 4}, {"columns": 6}, {"columns": "6", "rows": 4}, [6, 4]):
+            c["grid"] = bad
+            with self.assertRaises(ConfigError): validate(c)
+
+    def test_colour_must_be_hex(self):
+        for bad in ("red", "#12345", "#12345g", 7, "url(x)"):
+            c = copy.deepcopy(self.cfg); c["buttons"][0]["color"] = bad
+            with self.assertRaises(ConfigError): validate(c)
+
+
+class Keys(Base):
+    def keys(self, **target):
+        self.set("spotlight", enabled=True, target=dict({"type": "keys"}, **target))
+        return self.tap("spotlight")
+
+    def test_combination_and_lone_modifier(self):
+        self.assertEqual(self.keys(keys="cmd+space")["code"], "sent")
+        self.assertEqual(self.mac.calls[-1], ("keys", [55], 49, 1))
+        self.assertEqual(self.keys(keys="fn", presses=2)["code"], "sent")
+        self.assertEqual(self.mac.calls[-1], ("keys", [63], None, 2))
+        self.assertEqual(parse_keys("Ctrl+Option+Left"), ([[59, 0x40000], [58, 0x80000]], 123))
+
+    def test_bad_keys_are_refused(self):
+        for bad in ({"keys": "cmd+space+a"}, {"keys": "cmd+shift"}, {"keys": "hyper+a"}, {"keys": ""}, {"keys": 49},
+                    {"keys": "cmd+cmd+a"}, {"keys": "fn", "presses": 9}, {}):
+            c = copy.deepcopy(self.cfg)
+            c["buttons"][0]["target"] = dict({"type": "keys"}, **bad)
+            with self.assertRaises(ConfigError, msg=str(bad)): validate(c)
+
+    def test_needs_permission(self):
+        self.mac.denied = True
+        r = self.keys(keys="cmd+space")
+        self.assertEqual((r["ok"], r["code"]), (False, "permission"))
 
 
 class Apps(Base):
@@ -306,6 +348,7 @@ class Http(Base):
     def test_state_hides_targets_and_files(self):
         _, d, _ = self.req("GET", "/api/state", Cookie=self.cookie())
         self.assertEqual(len(json.loads(d)["buttons"]), 24)
+        self.assertEqual(json.loads(d)["grid"], {"columns": 6, "rows": 4})
         self.assertNotIn(b"/Applications", d)
         for p in ("/../config.sample.json", "/config.json", "/%2e%2e/deck"):
             self.assertEqual(self.req("GET", p)[0], 404)

@@ -25,5 +25,7 @@ const ICONS = {
   monitor: '<rect x="3" y="4" width="18" height="12.500" rx="2"/><path d="M12 16.500V20M8 20h8"/><circle cx="12" cy="10.200" r="1.800"/>',
   grid: '<rect x="3.500" y="4" width="9" height="16" rx="1.500"/><rect x="15.500" y="4" width="5" height="6.500" rx="1.500"/><rect x="15.500" y="13.500" width="5" height="6.500" rx="1.500"/>',
   more: '<circle cx="5.500" cy="12" r="1.300"/><circle cx="12" cy="12" r="1.300"/><circle cx="18.500" cy="12" r="1.300"/>',
+  search: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/>',
+  mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3M8.5 21h7"/>',
   square: '<rect x="4.500" y="4.500" width="15" height="15" rx="3"/>'
 };

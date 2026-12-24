@@ -1,6 +1,7 @@
 # iPad Control Deck for Mac
 
-Twenty-four fixed buttons on an iPad. One tap opens an app on the Mac or brings it forward.
+A grid of buttons on an iPad, twenty-four to start with. One tap opens an app on the Mac, brings it forward,
+moves a window or presses a keyboard shortcut.
 No paid software, no App Store, no packages to install. It needs Python 3.9 or later, which comes with Xcode.
 
 **Status: early.** It runs on one Mac and one iPad so far. Simulated tests pass, and part of the
@@ -8,7 +9,7 @@ No paid software, no App Store, no packages to install. It needs Python 3.9 or l
 
 ![The deck on an iPad in landscape](docs/screenshots/deck.png)
 
-The sample config turns on Safari, ChatGPT and Edge. Eighteen more buttons have suggested targets and only need
+The sample config turns on Safari, ChatGPT and Edge. Nineteen more buttons have suggested targets and only need
 switching on. The rest say "Not set up".
 
 ## Set up
@@ -58,13 +59,23 @@ need `"enabled": true`.
 | Installed web app | `{"type": "webapp", "path": "~/Applications/Edge Apps.localized/Name.app"}` |
 | Edge tab | `{"type": "edge-tab", "url": "https://airtable.com/", "match": [], "profile": "Profile 1"}` |
 | Window | `{"type": "window", "action": "left"}`. Also `right`, `maximize` and `center` |
+| Keys | `{"type": "keys", "keys": "cmd+space"}`. A lone modifier works too: `{"type": "keys", "keys": "fn", "presses": 2}` |
 
 - `window`: `"follow"` goes to the window wherever it is. `"bring"` moves a normal window to the preferred display.
 - Window buttons act on the front window of whatever app is in front on the Mac. `left`, `right` and `maximize`
   fill half or all of the display the window is on. `center` moves it to the preferred display at the same size.
+- Key buttons press one fixed shortcut on the Mac, as the keyboard would, so they act on whatever is in front.
+  Use `cmd`, `shift`, `option`, `ctrl` and `fn` with at most one other key: a letter, a digit, `space`, `return`,
+  `tab`, `escape`, `delete`, an arrow or `f1` to `f12`. `presses` (1 to 3) repeats it, for double-press shortcuts.
+  They need Accessibility.
+- `grid` (top level): `{"columns": 7, "rows": 5}` changes the size, up to 8 by 6. The default is 6 by 4.
+  `buttons` must hold exactly that many entries. A spare place is
+  `{"id": "spare-1", "label": "Empty", "enabled": false, "target": null}`. In portrait the grid turns on its side.
+- `color`: a hex colour such as `"#6db5ff"` tints the button. Give a group of buttons the same one.
 - Icons: app buttons show the app's own icon, read from the Mac. Add `"appIcon": false` to a button to keep the drawn one.
   For any button, `"image": "name.png"` uses a PNG you put in `~/.config/control-deck/icons/`.
 - `keepAwake` (top level): the iPad screen stays on while the deck is showing. Set it to `false` to let it sleep.
+  The top of the deck says "Screen stays on" when the browser agreed and "Screen may sleep" when it did not.
   Safari only allows this on recent iPadOS, and not in Low Power Mode. Otherwise set Auto-Lock to Never on the iPad.
 - `match`: extra address prefixes that count as the same page, for sites that redirect.
 - `profile`: Edge's folder name, shown under "Profile path" at `edge://version`.
@@ -84,7 +95,8 @@ need `"enabled": true`.
 ## Security
 
 - The helper listens only on the Mac itself. Tailscale Serve adds HTTPS for your own tailnet. Never use Tailscale Funnel with it.
-- Every tap needs a paired device, the right address and a button ID from the config. The iPad cannot send commands, paths or URLs.
+- Every tap needs a paired device, the right address and a button ID from the config. The iPad cannot send commands, paths, URLs or keys.
+  A key button only ever presses the shortcut written in the config on the Mac.
   Rearranging sends only the same button IDs in a new order.
 - Device keys are stored on the Mac as hashes. `./deck devices` lists them and `./deck revoke ID` removes one.
 - Taps are never saved up while the Mac is offline.

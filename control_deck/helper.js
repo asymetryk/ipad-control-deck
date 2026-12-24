@@ -76,6 +76,27 @@ var OPS = {
     return { ok: true };
   },
 
+  // Presses one fixed key combination, as the keyboard would. mods are [keyCode, flag] pairs.
+  // A lone modifier (key null) is pressed and let go by itself. Needs Accessibility.
+  keys: function (a) {
+    ObjC.import('CoreGraphics');
+    function post(code, down, flags, isModifier) {
+      var e = $.CGEventCreateKeyboardEvent($(), code, down);
+      if (isModifier) $.CGEventSetType(e, 12);   // flags changed
+      $.CGEventSetFlags(e, flags);
+      $.CGEventPost(0, e);
+      delay(0.03);
+    }
+    for (var n = 0; n < a.presses; n++) {
+      var flags = 0, i;
+      if (n) delay(0.09);
+      for (i = 0; i < a.mods.length; i++) { flags += a.mods[i][1]; post(a.mods[i][0], true, flags, true); }
+      if (a.key !== null) { post(a.key, true, flags, false); post(a.key, false, flags, false); }
+      for (i = a.mods.length - 1; i >= 0; i--) { flags -= a.mods[i][1]; post(a.mods[i][0], false, flags, true); }
+    }
+    return { ok: true };
+  },
+
   // Writes the app's own icon to a PNG file. Needs no permissions.
   icon: function (a) {
     ObjC.import('AppKit');

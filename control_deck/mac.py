@@ -92,6 +92,7 @@ class Mac:
     def unminimize(self, bid): return self._script("unminimize", bundleId=bid)["ok"]
     def move(self, bid, **box): return self._script("move", bundleId=bid, **box)["ok"]
     def front(self): return self._script("front")
+    def keys(self, mods, key, presses=1): return self._script("keys", mods=mods, key=key, presses=presses)["ok"]
     def displays(self): return self._script("displays")
     def edge_tabs(self): return self._script("edgeTabs")
     def edge_select(self, window, tab): return self._script("edgeSelect", window=window, tab=tab)["ok"]

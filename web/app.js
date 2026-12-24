@@ -1,9 +1,9 @@
 'use strict';
 const $ = id => document.getElementById(id);
-const deck = $('deck'), statusEl = $('status'), note = $('note'), pairForm = $('pair'), editBtn = $('edit');
+const deck = $('deck'), statusEl = $('status'), note = $('note'), pairForm = $('pair'), editBtn = $('edit'), awake = $('awake');
 const POLL = 5000, STATE_WAIT = 3000, TAP_WAIT = 45000;
 let state = 'connecting', drawn = '', noteTimer, pollTimer, polling = false;
-let current = [], editing = false, picked = null, keepAwake = true, lock = null;
+let current = [], editing = false, picked = null, keepAwake = true, lock = null, shape = null;
 
 const saved = {
   get() { try { return JSON.parse(localStorage.getItem('layout')); } catch { return null; } },
@@ -35,6 +35,7 @@ function setState(next, demo) {
   pairForm.hidden = next !== 'unpaired';
   deck.hidden = next === 'unpaired';
   editBtn.hidden = next !== 'online' && !editing;
+  showAwake();
 }
 
 function say(text, bad) {
@@ -44,7 +45,11 @@ function say(text, bad) {
   noteTimer = setTimeout(() => { note.textContent = ''; }, bad ? 7000 : 2500);
 }
 
-function draw(buttons) {
+function draw(buttons, grid) {
+  if (grid && grid.columns > 0 && grid.rows > 0) {
+    deck.style.setProperty('--cols', String(Math.floor(grid.columns)));
+    deck.style.setProperty('--rows', String(Math.floor(grid.rows)));
+  }
   const key = JSON.stringify(buttons);
   if (key === drawn) return;
   drawn = key;
@@ -55,7 +60,7 @@ function draw(buttons) {
     el.type = 'button';
     el.className = b.ready ? 'key' : 'key empty';
     el.dataset.id = b.id;
-    if (/^#[0-9a-f]{6}$/i.test(b.color)) el.style.setProperty('--hue', b.color);
+    if (/^#[0-9a-f]{6}$/i.test(b.color)) { el.style.setProperty('--hue', b.color); el.classList.add('tint'); }
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     svg.setAttribute('viewBox', '0 0 24 24');
     svg.setAttribute('aria-hidden', 'true');
@@ -133,7 +138,7 @@ async function pick(el, b) {
   try {
     const { data } = await call('/api/order', { ids: next.map(x => x.id) }, STATE_WAIT * 2);
     if (!data.ok) throw new Error('refused');
-    saved.set(next);
+    saved.set({ buttons: next, grid: shape });
     note.textContent = 'Moved. Tap another, or Done';
   } catch {
     draw(before);
@@ -141,13 +146,22 @@ async function pick(el, b) {
   }
 }
 
+// Says whether the browser agreed to keep the screen on, so nobody has to wait out the timer to know.
+function showAwake() {
+  awake.hidden = !keepAwake || state !== 'online';
+  awake.textContent = lock ? 'Screen stays on' : 'Screen may sleep';
+  awake.classList.toggle('no', !lock);
+}
+
 // Keeps the iPad screen on while the deck is showing. Safari drops the lock whenever the app is hidden.
 async function stayAwake() {
-  if (!keepAwake || lock || document.hidden || !('wakeLock' in navigator)) return;
+  if (!keepAwake || lock || document.hidden || !('wakeLock' in navigator)) return showAwake();
   try {
-    lock = await navigator.wakeLock.request('screen');
-    lock.addEventListener('release', () => { lock = null; });
+    const got = await navigator.wakeLock.request('screen');
+    got.addEventListener('release', () => { if (lock === got) lock = null; showAwake(); });
+    lock = got;
   } catch { /* low power mode, or not allowed yet: the next tap tries again */ }
+  showAwake();
 }
 
 async function poll() {
@@ -159,10 +173,11 @@ async function poll() {
     if (status === 401) setState('unpaired');
     else if (status !== 200) throw new Error('bad state');
     else {
-      draw(data.buttons);
-      saved.set(data.buttons);
-      setState('online', data.demo);
+      shape = data.grid || shape;
+      draw(data.buttons, shape);
+      saved.set({ buttons: data.buttons, grid: shape });
       keepAwake = data.keepAwake !== false;
+      setState('online', data.demo);
       if (keepAwake) stayAwake(); else if (lock) lock.release();
       if (data.configError) say('The Mac config has an error. Using the last good one', true);
     }
@@ -189,6 +204,9 @@ addEventListener('offline', () => setState('offline'));
 document.addEventListener('contextmenu', e => e.preventDefault());
 
 const last = saved.get();
-if (Array.isArray(last)) try { draw(last); } catch { /* old layout */ }
+try {
+  if (Array.isArray(last)) draw(last);
+  else if (last && Array.isArray(last.buttons)) { shape = last.grid || shape; draw(last.buttons, shape); }
+} catch { /* old layout */ }
 poll();
 if ('serviceWorker' in navigator && isSecureContext) navigator.serviceWorker.register('/sw.js').catch(() => {});

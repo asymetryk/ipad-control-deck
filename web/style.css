@@ -20,6 +20,9 @@ header p { margin: 0; white-space: nowrap; overflow: hidden; text-overflow: elli
 #status[data-state="online"] i { background: var(--good); }
 #status[data-state="offline"], #status[data-state="unpaired"] { color: var(--text); }
 #status[data-state="offline"] i { background: var(--bad); }
+#awake { flex: none; margin-left: -8px; color: var(--quiet); font-size: 15px; line-height: 22px; }
+#awake::before { content: "\00b7"; margin-right: 12px; }
+#awake.no { color: var(--wait); }
 #note { flex: 1; color: var(--text); text-align: right; }
 #edit { flex: none; margin: -5px -4px 0 0; padding: 5px 14px; border: 0; border-radius: 10px; font: inherit; font-size: 15px;
   color: var(--quiet); background: var(--key); touch-action: manipulation; }
@@ -28,23 +31,27 @@ header p { margin: 0; white-space: nowrap; overflow: hidden; text-overflow: elli
 
 #deck {
   flex: 1; min-height: 0; display: grid; gap: clamp(8px, 1.25vw, 16px);
-  grid-template: repeat(4, minmax(0, 1fr)) / repeat(6, minmax(0, 1fr));
+  --c: var(--cols, 6); --r: var(--rows, 4); --art: clamp(28px, calc(34.4vh / var(--r)), 76px);
+  grid-template: repeat(var(--r), minmax(0, 1fr)) / repeat(var(--c), minmax(0, 1fr));
 }
 .key {
   position: relative; min-width: 0; margin: 0; padding: 8px 6px; border: 0; border-radius: 18px;
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: clamp(6px, 1.3vh, 13px);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: clamp(4px, calc(5.2vh / var(--r)), 13px);
   color: var(--text); font: inherit; touch-action: manipulation;
   background: linear-gradient(var(--key-top), var(--key) 45%);
   box-shadow: 0 3px 0 var(--edge); transition: transform .08s, background-color .15s, opacity .2s;
 }
-.key svg { width: clamp(34px, 8.6vh, 76px); height: clamp(34px, 8.6vh, 76px); padding: clamp(4px, 1.5vh, 13px); color: var(--hue, #c3c9d1); fill: none;
+.key svg { width: var(--art); height: var(--art); padding: calc(var(--art) * .17); color: var(--hue, #c3c9d1); fill: none;
   stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
-.key img { width: clamp(34px, 8.6vh, 76px); height: clamp(34px, 8.6vh, 76px); object-fit: contain; pointer-events: none;
+.key img { width: var(--art); height: var(--art); object-fit: contain; pointer-events: none;
   -webkit-user-drag: none; -webkit-touch-callout: none; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, .35)); }
 .key.empty img { opacity: .45; filter: grayscale(1); }
 .editing .key { box-shadow: inset 0 0 0 1.5px #4a535c; }
 .editing .key.picked { box-shadow: inset 0 0 0 3px var(--good); transform: scale(.96); }
-.key b { font-weight: 600; max-width: 100%; text-align: center; line-height: 1.15; font-size: clamp(12px, 1.55vw, 18px); }
+.key b { font-weight: 600; max-width: 100%; text-align: center; line-height: 1.15; font-size: clamp(11px, calc(9.3vw / var(--c)), 18px); }
+/* A button with a colour is tinted with it, so a group of buttons can share one. */
+.key.tint:not(.empty) { background: linear-gradient(color-mix(in srgb, var(--hue) 34%, var(--key-top)), color-mix(in srgb, var(--hue) 22%, var(--key)) 45%); }
+.key.tint:not(.empty) svg { color: color-mix(in srgb, var(--hue) 55%, #fff); }
 .key small { font-size: clamp(11px, 1.15vw, 13px); line-height: 1; color: var(--quiet); }
 .key:active, .key.busy { transform: translateY(3px); box-shadow: 0 0 0 var(--edge); }
 .key:focus-visible { outline: 3px solid var(--text); outline-offset: 2px; }
@@ -69,7 +76,6 @@ header p { margin: 0; white-space: nowrap; overflow: hidden; text-overflow: elli
 #pair button { font-family: inherit; color: #0d1a13; background: var(--good); }
 
 @media (orientation: portrait) {
-  #deck { grid-template: repeat(6, minmax(0, 1fr)) / repeat(4, minmax(0, 1fr)); }
-  .key b { font-size: clamp(12px, 2.3vw, 18px); }
+  #deck { --c: var(--rows, 4); --r: var(--cols, 6); }
 }
 @media (prefers-reduced-motion: reduce) { .key { transition: none; } }

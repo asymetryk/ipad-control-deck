@@ -3,6 +3,7 @@ import threading
 import time
 from urllib.parse import urlsplit
 
+from .config import parse_keys
 from .mac import EDGE, MacError
 
 EDGE_APP = {"type": "app", "bundleId": EDGE}
@@ -81,6 +82,10 @@ class Runner:
         if target["type"] == "window":
             warning = self._window(target["action"])
             return {"ok": True, "code": "moved", "message": button["label"], "warning": warning}
+        if target["type"] == "keys":
+            mods, key = parse_keys(target["keys"])
+            self.mac.keys(mods, key, target.get("presses", 1))
+            return {"ok": True, "code": "sent", "message": button["label"], "warning": ""}
         if target["type"] == "edge-tab":
             code, bundle = self._edge_tab(button["id"], target), EDGE
         else:
