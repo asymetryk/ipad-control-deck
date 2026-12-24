@@ -34,7 +34,7 @@ HELP = """Control Deck
   ./deck devices          list paired devices
   ./deck revoke ID|all    unpair a device
   ./deck tap ID           press a button from this Mac, e.g. ./deck tap safari
-  ./deck notify waiting|done ID TITLE [DETAIL]   put a thread on the inbox page (any tool may call this)
+  ./deck notify waiting|done ID TITLE [DETAIL] [--open LINK]   put a thread on the inbox page (any tool may)
   ./deck notify clear ID  take it off again
   ./deck inbox            list what is waiting
   ./deck hook             the same, fed by a Claude Code hook on standard input
@@ -257,9 +257,13 @@ def uninstall(args):
 def notify(args):
     if len(args) >= 2 and args[0] == "clear":
         return Inbox(HOME).clear(args[1])
+    link = ""
+    if "--open" in args[:-1]:
+        at = args.index("--open")
+        link, args = args[at + 1], args[:at] + args[at + 2:]
     if len(args) < 3 or args[0] not in STATES:
-        sys.exit("Use: ./deck notify waiting|done ID TITLE [DETAIL], or ./deck notify clear ID")
-    Inbox(HOME).put(args[1], args[0], args[2], " ".join(args[3:]), os.environ.get("__CFBundleIdentifier", ""))
+        sys.exit("Use: ./deck notify waiting|done ID TITLE [DETAIL] [--open LINK], or ./deck notify clear ID")
+    Inbox(HOME).put(args[1], args[0], args[2], " ".join(args[3:]), os.environ.get("__CFBundleIdentifier", ""), link)
 
 
 def inbox(_):
@@ -273,11 +277,11 @@ def inbox(_):
 def hook(_):
     """Never fails and never prints: a hook must not get in the way of the session that ran it."""
     try:
-        action, key, title, detail = from_claude_code(json.load(sys.stdin), os.environ)
+        action, key, title, detail, link = from_claude_code(json.load(sys.stdin), os.environ)
         if action == "clear":
             Inbox(HOME).clear(key)
         elif action:
-            Inbox(HOME).put(key, action, title, detail, os.environ.get("__CFBundleIdentifier", ""))
+            Inbox(HOME).put(key, action, title, detail, os.environ.get("__CFBundleIdentifier", ""), link)
     except Exception:
         pass
 

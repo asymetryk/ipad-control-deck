@@ -111,17 +111,20 @@ Anything on the Mac can post to it:
 ```
 ./deck notify waiting build-42 "Release build" "Needs a signing password"
 ./deck notify done build-42 "Release build" "Finished in 4 min"
+./deck notify waiting pr-7 "Review PR 7" --open https://example.com/pr/7
 ./deck notify clear build-42
 ./deck inbox
 ```
 
 The ID is whatever tells your threads apart; posting the same ID again replaces the card. Cards nobody opens are
-dropped after a week. A card remembers the app that posted it (when macOS says which), so a tap can bring it forward.
+dropped after a week. With `--open LINK` (a web or app link) a tap opens that link on the Mac. Without one, a card
+remembers the app that posted it (when macOS says which) and a tap brings that app forward.
 
 For Claude Code, add `./deck hook` as a command hook for `Stop`, `Notification` and `UserPromptSubmit` in
 `~/.claude/settings.json`, using the full path to `deck`. A session that ends its turn shows as finished (or as
 needing you, if its last line is a question), a permission prompt shows as needing you, and typing in the session
-clears it. Sessions that run somewhere else, such as in the cloud, do not run hooks on this Mac.
+clears it. A session that runs in the Claude desktop app gets the app's title for it, and a tap opens that exact
+session. Sessions that run somewhere else, such as in the cloud, do not run hooks on this Mac.
 
 ## Limits
 

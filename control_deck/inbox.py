@@ -13,6 +13,9 @@ STATES = ("waiting", "done")
 KEEP = 7 * 24 * 3600      # an item nobody opened is dropped after a week
 MOST = 60
 BUNDLE_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9.-]{1,120}$")
+LINK_RE = re.compile(r"^(?!file:)[a-z][a-z0-9+.-]{1,30}://[!-~]{1,400}$")     # a web or app link, never a file
+DESKTOP_RE = re.compile(r"^local_[A-Za-z0-9-]{1,64}$")
+DESKTOP_SESSIONS = "~/Library/Application Support/Claude/claude-code-sessions"
 
 
 def item_id(text):
@@ -50,12 +53,13 @@ class Inbox:
             return []
         return [i for i in data if isinstance(i, dict) and isinstance(i.get("id"), str)] if isinstance(data, list) else []
 
-    def put(self, key, state, title, detail="", app=""):
+    def put(self, key, state, title, detail="", app="", link=""):
         if state not in STATES:
             raise ValueError("state must be one of " + ", ".join(STATES))
         now, iid = self.clock(), item_id(key)
         item = {"id": iid, "state": state, "title": _line(title, 40) or "Untitled", "detail": _line(detail, 120),
-                "app": app if BUNDLE_RE.match(app or "") else "", "since": now}
+                "app": app if BUNDLE_RE.match(app or "") else "",
+                "link": link if LINK_RE.match(link or "") else "", "since": now}
 
         def change(items):
             old = next((i for i in items if i["id"] == iid), None)
@@ -80,28 +84,45 @@ class Inbox:
         return sorted(live, key=lambda i: (STATES.index(i["state"]), i.get("since", 0)))
 
     def public(self):
-        """What the iPad may see: no bundle IDs."""
+        """What the iPad may see: no bundle IDs and no links."""
         now = self.clock()
         return [{"id": i["id"], "state": i["state"], "title": i["title"], "detail": i.get("detail", ""),
                  "minutes": max(0, int((now - i.get("since", now)) // 60))} for i in self.items()]
 
 
-def from_claude_code(event, env):
-    """Turns one Claude Code hook event into (action, key, title, detail). action is waiting, done, clear or None."""
+def desktop_session(env, root=DESKTOP_SESSIONS):
+    """For a session the Claude desktop app runs: (a link that opens that session, the app's title for it)."""
+    sid = str(env.get("CLAUDE_CODE_HOST_SESSION_ID") or "")
+    if not DESKTOP_RE.match(sid):
+        return "", ""
+    title = ""
+    try:
+        for path in Path(root).expanduser().glob("*/*/" + sid + ".json"):
+            title = str(json.loads(path.read_text()).get("title") or "")
+            break
+    except (OSError, ValueError, AttributeError):
+        pass
+    return "claude://code/continue?session=" + sid + "&source=desktop_action", title
+
+
+def from_claude_code(event, env, root=DESKTOP_SESSIONS):
+    """Turns one Claude Code hook event into (action, key, title, detail, link). action is waiting, done, clear or None."""
     if not isinstance(event, dict) or not event.get("session_id"):
-        return None, "", "", ""
+        return None, "", "", "", ""
     key, name = "claude-" + str(event["session_id"]), event.get("hook_event_name")
-    title = event.get("session_title") or os.path.basename(str(event.get("cwd", "")).rstrip("/")) or "Claude Code"
+    link, named = desktop_session(env, root)
+    title = (event.get("session_title") or named
+             or os.path.basename(str(event.get("cwd", "")).rstrip("/")) or "Claude Code")
     if name == "UserPromptSubmit":
-        return "clear", key, title, ""
+        return "clear", key, title, "", link
     if name == "Notification":
         if event.get("notification_type") in ("permission_prompt", "elicitation_dialog"):
-            return "waiting", key, title, event.get("message", "")
-        return None, key, title, ""
+            return "waiting", key, title, event.get("message", ""), link
+        return None, key, title, "", link
     if name == "Stop":
         if event.get("background_tasks") or event.get("session_crons"):
-            return None, key, title, ""          # paused, and it will wake itself up
+            return None, key, title, "", link          # paused, and it will wake itself up
         text = str(event.get("last_assistant_message") or "").strip()
         asks = text.rstrip("*_ \n").endswith("?")
-        return ("waiting" if asks else "done"), key, title, (text.splitlines() or [""])[-1 if asks else 0]
-    return None, key, title, ""
+        return ("waiting" if asks else "done"), key, title, (text.splitlines() or [""])[-1 if asks else 0], link
+    return None, key, title, "", link

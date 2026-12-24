@@ -74,6 +74,10 @@ class Mac:
             raise MacError("invalid_target", "Folder not found on the Mac. Check its path")
         self._open(str(full))
 
+    def open_link(self, link):
+        """Hands a web or app link to macOS, which opens it in whatever app owns it."""
+        self._open(link)
+
     def open_edge_profile(self, profile):
         self._open("-n", "-b", EDGE, "--args", "--profile-directory=" + profile)
 

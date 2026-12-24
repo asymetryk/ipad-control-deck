@@ -96,6 +96,10 @@ class FakeMac:
             raise MacError("invalid_target", "Folder not found on the Mac. Check its path")
         self.calls.append(("folder", path))
 
+    def open_link(self, link):
+        self._gate()
+        self.calls.append(("link", link))
+
     def edge_profile(self, name):
         self._gate()
         self.calls.append(("profile", name))

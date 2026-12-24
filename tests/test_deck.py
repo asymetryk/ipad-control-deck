@@ -363,6 +363,27 @@ class Waiting(Base):
         self.assertEqual(self.inbox.public(), [])
         self.assertEqual(self.run_.open_item(self.inbox, "a")["code"], "gone")
 
+    def test_an_item_with_a_link_opens_that_thread(self):
+        self.inbox.put("a", "done", "A", app="com.example.app", link="example://thread/42?x=1")
+        self.inbox.put("b", "done", "B", link="file:///etc/hosts")
+        self.inbox.put("c", "done", "C", link="example://has space")
+        self.assertEqual([self.inbox.get(i)["link"] for i in "abc"], ["example://thread/42?x=1", "", ""])
+        self.assertNotIn("link", self.inbox.public()[0])
+        self.assertEqual(self.run_.open_item(self.inbox, "a")["code"], "opened")
+        self.assertIn(("link", "example://thread/42?x=1"), self.mac.calls)
+
+    def test_a_desktop_session_gets_its_own_link_and_title(self):
+        sid = "local_12ab-34cd"
+        folder = self.home / "sessions" / "acct" / "org"
+        folder.mkdir(parents=True)
+        (folder / (sid + ".json")).write_text(json.dumps({"title": "Fix the importer"}))
+        event = {"session_id": "s1", "cwd": "/work/app", "hook_event_name": "Stop", "last_assistant_message": "Done."}
+        got = from_claude_code(event, {"CLAUDE_CODE_HOST_SESSION_ID": sid}, self.home / "sessions")
+        self.assertEqual(got, ("done", "claude-s1", "Fix the importer", "Done.",
+                               "claude://code/continue?session=" + sid + "&source=desktop_action"))
+        self.assertEqual(from_claude_code(event, {"CLAUDE_CODE_HOST_SESSION_ID": "../x"}, self.home)[2:], ("app", "Done.", ""))
+        self.assertEqual(from_claude_code(event, {}, self.home)[4], "")
+
     def test_feed_page(self):
         self.cfg["pages"] = [{"name": "Inbox", "at": [-1, 0], "feed": "inbox"}]
         self.assertEqual(pages(validate(self.cfg))[1], {"name": "Inbox", "at": [-1, 0], "buttons": [], "feed": "inbox"})
