@@ -360,7 +360,15 @@ class Waiting(Base):
         self.assertEqual((r["ok"], r["code"]), (True, "focused"))
         self.assertTrue(self.mac.apps["com.example.app"]["frontmost"])
         self.assertEqual(self.run_.open_item(self.inbox, "b")["code"], "cleared")
-        self.assertEqual(self.inbox.public(), [])
+        self.assertEqual([(i["id"], i["seen"]) for i in self.inbox.public()], [("a", True), ("b", True)])     # kept, as bookmarks
+        self.inbox.put("c", "done", "New")
+        self.inbox.put("a", "waiting", "Thread", app="com.example.app")     # the same news again: still looked at
+        self.assertEqual([i["id"] for i in self.inbox.public()], ["c", "a", "b"])
+        self.inbox.put("a", "done", "Thread", app="com.example.app")        # something new happened there
+        self.assertEqual([(i["id"], i["seen"]) for i in self.inbox.public()], [("c", False), ("a", False), ("b", True)])
+        self.assertEqual(self.run_.clear_item(self.inbox, "b")["code"], "cleared")
+        self.assertEqual(self.run_.clear_item(self.inbox, "b")["code"], "gone")
+        self.inbox.clear("a")
         self.assertEqual(self.run_.open_item(self.inbox, "a")["code"], "gone")
 
     def test_an_item_with_a_link_opens_that_thread(self):
@@ -386,7 +394,7 @@ class Waiting(Base):
         self.assertEqual(self.run_.open_item(self.inbox, "b")["code"], "focused")     # its tab is gone: the app at least
         self.assertEqual(self.run_.open_item(self.inbox, "c")["code"], "opened")
         self.assertIn(("open_in", "com.example.editor", "/work/app"), self.mac.calls)
-        self.assertEqual(set(self.inbox.put("d", "done", "D") and self.inbox.public()[0]), {"id", "state", "title", "detail", "minutes"})
+        self.assertEqual(set(self.inbox.put("d", "done", "D") and self.inbox.public()[0]), {"id", "state", "title", "detail", "seen", "minutes"})
 
     def test_a_desktop_session_gets_its_own_link_and_title(self):
         sid = "local_12ab-34cd"
@@ -557,6 +565,9 @@ class Http(Base):
         self.assertEqual(self.req("POST", "/api/inbox", {"id": "t1", "x": 1}, Cookie=c)[0], 400)
         s, d, _ = self.req("POST", "/api/inbox", {"id": "t1"}, Cookie=c)
         self.assertEqual((s, json.loads(d)["ok"]), (200, True))
+        self.assertEqual([i["seen"] for i in json.loads(self.req("GET", "/api/state", Cookie=c)[1])["inbox"]], [True])
+        self.assertEqual(self.req("POST", "/api/inbox/clear", {"id": "t1"})[0], 401)
+        self.assertEqual(json.loads(self.req("POST", "/api/inbox/clear", {"id": "t1"}, Cookie=c)[1])["code"], "cleared")
         self.assertEqual(json.loads(self.req("GET", "/api/state", Cookie=c)[1])["inbox"], [])
 
     def test_reorder_needs_pairing_and_every_id_once(self):

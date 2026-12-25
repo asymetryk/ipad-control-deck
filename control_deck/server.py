@@ -144,7 +144,7 @@ def make_server(store, auth, runner, port=None, inbox=None):
             if origin not in self.origins() or self.headers.get("X-Control-Deck") != "1":
                 return self.refuse(403, "bad_origin")
             path = urlsplit(self.path).path
-            if path not in ("/api/pair", "/api/tap", "/api/order", "/api/inbox"):
+            if path not in ("/api/pair", "/api/tap", "/api/order", "/api/inbox", "/api/inbox/clear"):
                 return self.refuse(404, "not_found")
             device = self.device()
             if path != "/api/pair" and not device:
@@ -172,6 +172,8 @@ def make_server(store, auth, runner, port=None, inbox=None):
                 return self.reply(200, {"ok": True})
             if set(body) != {"id"}:
                 return self.refuse(400, "bad_request")
+            if path == "/api/inbox/clear":
+                return self.reply(200, runner.clear_item(inbox, body["id"]))
             if path == "/api/inbox":
                 return self.reply(200, runner.open_item(inbox, body["id"]))
             result = runner.tap(body["id"])

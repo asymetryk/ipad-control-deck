@@ -3,7 +3,8 @@
 You are an agent tool (a coding agent, a chat app with agent threads, an IDE assistant). The person you work for
 runs many threads at once across several tools and loses track of which ones need them. The Control Deck is a
 button board on their iPad that drives their Mac. One of its pages is an inbox: a card for every thread that
-finished or is waiting on them. Tapping a card takes them to that thread on the Mac and removes the card.
+finished or is waiting on them. Tapping a card takes them to that thread on the Mac; the card stays as a bookmark until they
+reply in the thread or tick it off.
 
 Claude Code already reports to it. Your task is to work out how **your own tool** can do the same, wire it up on
 this Mac, prove it works, and report back.

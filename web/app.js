@@ -69,16 +69,22 @@ function drawInbox() {
     return deck.replaceChildren(calm);
   }
   const cards = inbox.slice(0, inbox.length > FEED_MOST ? FEED_MOST - 1 : FEED_MOST).map(item => {
-    const el = document.createElement('button');
-    el.type = 'button';
-    el.className = 'key card ' + (item.state === 'waiting' ? 'waiting' : 'finished');
+    const el = document.createElement('button'), wrap = document.createElement('div'), tick = document.createElement('button');
+    el.type = tick.type = 'button';
+    wrap.className = 'slot';
+    el.className = 'key card ' + (item.state === 'waiting' ? 'waiting' : 'finished') + (item.seen ? ' kept' : '');
+    tick.className = 'tick';
+    tick.textContent = '\u2713';
+    tick.setAttribute('aria-label', 'Done with ' + item.title);
+    tick.addEventListener('click', () => { if (Date.now() - swipedAt > 350) clearItem(wrap, item); });
     const head = document.createElement('small'), title = document.createElement('b'), detail = document.createElement('span');
-    head.textContent = (item.state === 'waiting' ? 'Needs you' : 'Finished') + ' \u00b7 ' + ago(item.minutes);
+    head.textContent = (item.seen ? 'Kept \u00b7 ' : '') + (item.state === 'waiting' ? 'Needs you' : 'Finished') + ' \u00b7 ' + ago(item.minutes);
     title.textContent = item.title;
     detail.textContent = item.detail;
     el.append(head, title, detail);
     el.addEventListener('click', () => { if (Date.now() - swipedAt > 350) openItem(el, item); });
-    return el;
+    wrap.append(el, tick);
+    return wrap;
   });
   if (inbox.length > FEED_MOST) {
     const more = document.createElement('p');
@@ -105,11 +111,27 @@ async function openItem(el, item) {
   poll();
 }
 
+// Takes a card off the page: the tick on it, for when the person is done with that thread.
+async function clearItem(wrap, item) {
+  if (wrap.classList.contains('going')) return;
+  if (state !== 'online') { say('Mac offline. Nothing was sent', true); return poll(); }
+  wrap.classList.add('going');
+  try {
+    const { status } = await call('/api/inbox/clear', { id: item.id }, TAP_WAIT);
+    if (status === 401) return setState('unpaired');
+    say('Cleared ' + item.title);
+  } catch {
+    wrap.classList.remove('going');
+    say('No answer from the Mac', true);
+  }
+  poll();
+}
+
 function showCount() {
-  const feed = pages.find(p => p.feed === 'inbox'), n = inbox.length;
-  inboxBtn.hidden = !feed || !n || state === 'unpaired';
-  inboxBtn.textContent = n + ' waiting';
-  inboxBtn.classList.toggle('urgent', inbox.some(i => i.state === 'waiting'));
+  const feed = pages.find(p => p.feed === 'inbox'), fresh = inbox.filter(i => !i.seen), n = fresh.length;
+  inboxBtn.hidden = !feed || !inbox.length || state === 'unpaired';
+  inboxBtn.textContent = n ? n + ' waiting' : inbox.length + ' kept';
+  inboxBtn.classList.toggle('urgent', fresh.some(i => i.state === 'waiting'));
 }
 
 function draw(buttons, grid) {

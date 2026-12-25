@@ -98,7 +98,7 @@ class Runner:
                 self.last[bid] = self.clock()
 
     def open_item(self, inbox, iid):
-        """Opens the thread an inbox item came from (or brings its app forward) and takes the item off the list."""
+        """Opens the thread an inbox item came from (or brings its app forward) and keeps the item, marked as looked at."""
         item = inbox.get(iid) if isinstance(iid, str) else None
         if not item:
             return {"ok": False, "code": "gone", "message": "That one is no longer waiting"}
@@ -116,10 +116,16 @@ class Runner:
                     self._app({"type": "app", "bundleId": item["app"]}, item["app"])
         except MacError as e:
             return {"ok": False, "code": e.code, "message": str(e)}
-        inbox.clear(iid=iid)
+        inbox.seen(iid)
         code = code or ("opened" if item.get("link") else "focused" if item.get("app") else "cleared")
         return {"ok": True, "code": code, "message": item["title"],
-                "warning": "" if code != "cleared" else "Cleared. It did not say where it came from"}
+                "warning": "" if code != "cleared" else "It did not say where it came from"}
+
+    def clear_item(self, inbox, iid):
+        if not isinstance(iid, str) or not inbox.get(iid):
+            return {"ok": False, "code": "gone", "message": "That one is no longer waiting"}
+        inbox.clear(iid=iid)
+        return {"ok": True, "code": "cleared", "message": "Cleared", "warning": ""}
 
     def _go(self, button):
         target = button["target"]

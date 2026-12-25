@@ -67,8 +67,10 @@ class Inbox:
 
         def change(items):
             old = next((i for i in items if i["id"] == iid), None)
-            if old and old.get("state") == state:
+            if old and old.get("state") == state:     # the same news again: still as old, and still looked at
                 item["since"] = old.get("since", now)
+                if old.get("seen"):
+                    item["seen"] = old["seen"]
             rest = [i for i in items if i["id"] != iid and now - i.get("since", now) < KEEP]
             return (rest + [item])[-MOST:]
         self._change(change)
@@ -78,19 +80,24 @@ class Inbox:
         iid = iid or item_id(key)
         self._change(lambda items: [i for i in items if i["id"] != iid])
 
+    def seen(self, iid):
+        """Marks an item as looked at. It stays on the list, as a bookmark, until it is cleared."""
+        now = self.clock()
+        self._change(lambda items: [dict(i, seen=i.get("seen") or now) if i["id"] == iid else i for i in items])
+
     def get(self, iid):
         return next((i for i in self._read() if i["id"] == iid), None)
 
     def items(self):
-        """Oldest first, the ones that need an answer ahead of the ones that only finished."""
+        """New ones ahead of those already looked at; then the ones that need an answer; then oldest first."""
         now = self.clock()
         live = [i for i in self._read() if i.get("state") in STATES and now - i.get("since", now) < KEEP]
-        return sorted(live, key=lambda i: (STATES.index(i["state"]), i.get("since", 0)))
+        return sorted(live, key=lambda i: (bool(i.get("seen")), STATES.index(i["state"]), i.get("since", 0)))
 
     def public(self):
         """What the iPad may see: no bundle IDs and no links."""
         now = self.clock()
-        return [{"id": i["id"], "state": i["state"], "title": i["title"], "detail": i.get("detail", ""),
+        return [{"id": i["id"], "state": i["state"], "title": i["title"], "detail": i.get("detail", ""), "seen": bool(i.get("seen")),
                  "minutes": max(0, int((now - i.get("since", now)) // 60))} for i in self.items()]
 
 
