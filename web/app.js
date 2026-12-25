@@ -286,10 +286,10 @@ addEventListener('pointerup', e => {
   touch = null;
   if (far < 70 || deck.hidden) return;
   swipedAt = Date.now();
-  // Not how a Home Screen scrolls: swiping right goes to the page on the right, swiping up to the one above.
+  // As on a Home Screen, the page follows the finger: swiping right brings in the page on the left.
   const near = Math.min(Math.abs(dx), Math.abs(dy)) / far;
-  if (near > 0.5) move(Math.sign(dx), Math.sign(dy));
-  else if (Math.abs(dx) > Math.abs(dy)) move(Math.sign(dx), 0); else move(0, Math.sign(dy));
+  if (near > 0.5) move(-Math.sign(dx), -Math.sign(dy));
+  else if (Math.abs(dx) > Math.abs(dy)) move(-Math.sign(dx), 0); else move(0, -Math.sign(dy));
 });
 addEventListener('keydown', e => {
   const step = { ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowDown: [0, 1], ArrowUp: [0, -1] }[e.key];
