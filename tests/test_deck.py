@@ -6,6 +6,7 @@ from control_deck.actions import Runner, pick_display, url_matches
 from control_deck.auth import Auth
 from control_deck.config import SAMPLE, ConfigError, ConfigStore, pages, parse_keys, validate
 from control_deck.fake import FakeMac
+from control_deck.notes import LONGEST, MOST, Notes
 from control_deck.inbox import Inbox, from_claude_code, item_id, where
 from control_deck.mac import EDGE, explain
 from control_deck.server import make_server
@@ -547,6 +548,32 @@ class Http(Base):
         self.assertEqual(t({"id": "x" * 5000}), 413)
         self.assertEqual(t({"id": "rm-rf"}), 404)
         self.assertFalse(self.mac.calls)
+
+    def test_notes_are_kept_changed_and_deleted_only_when_paired(self):
+        self.assertEqual(self.req("POST", "/api/note", {"text": "x"})[0], 401)
+        c = self.cookie()
+        note = lambda body: json.loads(self.req("POST", "/api/note", body, Cookie=c)[1])
+        listed = lambda: json.loads(self.req("GET", "/api/state", Cookie=c)[1])["notes"]
+        first = note({"text": "  Groceries\r\nmilk\x00  ", "color": "blue"})["id"]
+        second = note({"text": "Call back", "color": "puce"})["id"]
+        self.assertEqual(listed(), [{"id": second, "text": "Call back", "color": "yellow"},
+                                    {"id": first, "text": "Groceries\nmilk", "color": "blue"}])
+        self.assertEqual(note({"text": "Groceries\nmilk\neggs", "id": first})["id"], first)
+        self.assertEqual(listed()[1], {"id": first, "text": "Groceries\nmilk\neggs", "color": "blue"})
+        self.assertFalse(note({"text": "x", "id": "0000000000"})["ok"])           # no such note
+        self.assertEqual(self.req("POST", "/api/note", {"text": "x", "id": "../x"}, Cookie=c)[0], 200)
+        self.assertEqual(self.req("POST", "/api/note", {"text": 5}, Cookie=c)[0], 400)
+        self.assertEqual(self.req("POST", "/api/note", {"text": "x", "more": 1}, Cookie=c)[0], 400)
+        self.assertEqual(self.req("POST", "/api/note", {"text": "x" * 30000}, Cookie=c)[0], 413)
+        self.assertTrue(note({"text": "   ", "id": second})["ok"])               # emptied: thrown away
+        self.assertEqual(self.req("POST", "/api/note/delete", {"id": first}, Cookie=c)[0], 200)
+        self.assertEqual(listed(), [])
+        store = Notes(self.home)
+        ids = [store.save("n%d" % i) for i in range(MOST + 2)]
+        self.assertEqual((sum(1 for i in ids if i), len(store.all())), (MOST, MOST))
+        self.assertEqual(len(store.all()[0]["text"]), 3)
+        self.assertEqual(len(Notes(self.home).save("y" * 9000, nid=ids[0]) and store.all()[-1]["text"]), LONGEST)
+        self.assertEqual(oct((self.home / "notes.json").stat().st_mode & 0o777), "0o600")
 
     def test_code_once_expiry_and_lockout(self):
         code = self.auth.new_code()

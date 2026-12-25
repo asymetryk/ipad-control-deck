@@ -4,7 +4,9 @@ const deck = $('deck'), statusEl = $('status'), note = $('note'), pairForm = $('
 const POLL = 5000, STATE_WAIT = 3000, TAP_WAIT = 45000;
 let state = 'connecting', drawn = '', noteTimer, pollTimer, polling = false;
 let current = [], editing = false, picked = null, keepAwake = true, lock = null, shape = null;
-let pages = [], at = [0, 0], swipedAt = 0, inbox = [];
+let pages = [], at = [0, 0], swipedAt = 0, inbox = [], notes = [], cur = null;
+const editor = $('editor'), noteText = $('note-text'), NOTES_MOST = 19;
+const HUES = { yellow: '#f4c84a', green: '#6fdca4', blue: '#6fb4ff', pink: '#ff8fb3', purple: '#b89cff', gray: '#9aa5b1' };
 const inboxBtn = $('inbox'), FEED_MOST = 15;
 
 const saved = {
@@ -49,15 +51,105 @@ function say(text, bad) {
 }
 
 // The inbox page fills itself with whatever is waiting on the Mac: agent sessions that finished or stopped to ask.
-function onFeed() { const p = here(); return !!(p && p.feed === 'inbox'); }
+function onFeed() { const p = here(); return !!(p && p.feed); }
 
 function ago(minutes) {
   return minutes < 1 ? 'just now' : minutes < 60 ? minutes + ' min' : minutes < 1440 ? Math.floor(minutes / 60) + ' h' : Math.floor(minutes / 1440) + ' d';
 }
 
+// The notes page: a board of sticky notes. A tile shows a note's first line as its title; a tap opens it to write.
+function drawNotes() {
+  const key = 'notes:' + JSON.stringify(notes);
+  deck.classList.add('feed');
+  deck.dataset.feed = 'notes';
+  if (key === drawn) return;
+  drawn = key;
+  current = [];
+  picked = null;
+  const tiles = notes.slice(0, NOTES_MOST).map(n => {
+    const el = document.createElement('button'), title = document.createElement('b'), rest = document.createElement('span');
+    const lines = n.text.split('\n');
+    el.type = 'button';
+    el.className = 'key sticky';
+    el.style.setProperty('--hue', HUES[n.color] || HUES.yellow);
+    title.textContent = lines[0];
+    rest.textContent = lines.slice(1).join('\n').trim();
+    el.append(title, rest);
+    el.addEventListener('click', () => { if (Date.now() - swipedAt > 350) openNote(n); });
+    return el;
+  });
+  if (notes.length < NOTES_MOST) {
+    const add = document.createElement('button');
+    add.type = 'button';
+    add.className = 'key sticky add';
+    add.textContent = '+';
+    add.setAttribute('aria-label', 'New note');
+    add.addEventListener('click', () => { if (Date.now() - swipedAt > 350) openNote({ id: null, text: '', color: 'yellow' }); });
+    tiles.unshift(add);
+  }
+  deck.replaceChildren(...tiles);
+}
+
+function paint() {
+  editor.style.setProperty('--hue', HUES[cur.color] || HUES.yellow);
+  for (const s of $('swatches').children) s.setAttribute('aria-pressed', String(s.dataset.color === cur.color));
+}
+
+function openNote(n) {
+  cur = { id: n.id, text: n.text, color: n.color, sure: false };
+  noteText.value = n.text;
+  $('note-delete').textContent = 'Delete';
+  $('note-delete').hidden = !n.id;
+  editor.hidden = false;
+  paint();
+  if (!n.id) noteText.focus();
+}
+
+// Done saves and shrinks the note back to a tile. If the Mac does not answer, the note stays up so nothing is lost.
+async function closeNote() {
+  if (!cur) return;
+  const text = noteText.value, was = cur;
+  if (text.trim() === was.text.trim() && (was.id ? notes.find(n => n.id === was.id) || {} : {}).color === was.color) {
+    cur = null; editor.hidden = true; return;
+  }
+  if (!was.id && !text.trim()) { cur = null; editor.hidden = true; return; }
+  try {
+    const { status, data } = await call('/api/note', was.id ? { id: was.id, text, color: was.color } : { text, color: was.color }, STATE_WAIT * 2);
+    if (status === 401) return setState('unpaired');
+    if (!data.ok) return say(was.id ? 'That note is gone from the Mac' : 'The board is full. Delete a note first', true);
+    cur = null; editor.hidden = true; noteText.blur();
+    poll();
+  } catch { say('Mac offline. The note is not saved yet', true); }
+}
+
+async function deleteNote() {
+  if (!cur || !cur.id) return;
+  if (!cur.sure) { cur.sure = true; $('note-delete').textContent = 'Tap again to delete'; return; }
+  try {
+    const { status } = await call('/api/note/delete', { id: cur.id }, STATE_WAIT * 2);
+    if (status === 401) return setState('unpaired');
+    cur = null; editor.hidden = true; noteText.blur();
+    poll();
+  } catch { say('Mac offline. Nothing was deleted', true); }
+}
+
+$('swatches').replaceChildren(...Object.keys(HUES).map(name => {
+  const s = document.createElement('button');
+  s.type = 'button';
+  s.dataset.color = name;
+  s.style.setProperty('--hue', HUES[name]);
+  s.setAttribute('aria-label', name);
+  s.addEventListener('click', () => { if (cur) { cur.color = name; paint(); } });
+  return s;
+}));
+$('note-done').addEventListener('click', closeNote);
+$('note-delete').addEventListener('click', deleteNote);
+noteText.addEventListener('keydown', e => { if (e.key === 'Escape') closeNote(); });
+
 function drawInbox() {
   const key = 'inbox:' + JSON.stringify(inbox);
   deck.classList.add('feed');
+  delete deck.dataset.feed;
   if (key === drawn) return;
   drawn = key;
   current = [];
@@ -156,6 +248,7 @@ function showCount() {
 
 function draw(buttons, grid) {
   deck.classList.remove('feed');
+  delete deck.dataset.feed;
   if (grid && grid.columns > 0 && grid.rows > 0) {
     deck.style.setProperty('--cols', String(Math.floor(grid.columns)));
     deck.style.setProperty('--rows', String(Math.floor(grid.rows)));
@@ -272,7 +365,7 @@ function show(from) {
   let page = here();
   if (!page) { at = [0, 0]; page = here(); }
   if (!page) return;
-  if (page.feed === 'inbox') drawInbox(); else draw(page.buttons, shape);
+  if (page.feed === 'inbox') drawInbox(); else if (page.feed === 'notes') drawNotes(); else draw(page.buttons, shape);
   editBtn.hidden = (state !== 'online' && !editing) || onFeed();
   showCount();
   const where = $('where'), map = $('map');
@@ -326,7 +419,7 @@ addEventListener('pointerup', e => {
   if (!touch || touch.id !== e.pointerId) return;
   const dx = e.clientX - touch.x, dy = e.clientY - touch.y, far = Math.max(Math.abs(dx), Math.abs(dy));
   touch = null;
-  if (far < 70 || deck.hidden) return;
+  if (far < 70 || deck.hidden || !editor.hidden) return;
   swipedAt = Date.now();
   // As on a Home Screen, the page follows the finger: swiping right brings in the page on the left.
   const near = Math.min(Math.abs(dx), Math.abs(dy)) / far;
@@ -368,6 +461,7 @@ async function poll() {
       shape = data.grid || shape;
       pages = Array.isArray(data.pages) ? data.pages : [{ name: 'Home', at: [0, 0], buttons: data.buttons }];
       inbox = Array.isArray(data.inbox) ? data.inbox : [];
+      notes = Array.isArray(data.notes) ? data.notes : [];
       show();
       saved.set({ pages, grid: shape });
       keepAwake = data.keepAwake !== false;
@@ -395,7 +489,7 @@ document.addEventListener('pointerdown', stayAwake);
 editBtn.addEventListener('click', () => setEditing(!editing));
 inboxBtn.addEventListener('click', () => {
   const feed = pages.find(p => p.feed === 'inbox');
-  if (!feed || onFeed()) return;
+  if (!feed || here() === feed) return;
   if (editing) setEditing(false);
   at = feed.at.slice();
   show('from-left');

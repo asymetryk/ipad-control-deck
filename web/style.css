@@ -106,6 +106,28 @@ header p { margin: 0; white-space: nowrap; overflow: hidden; text-overflow: elli
 .tick { position: absolute; top: 8px; right: 8px; width: 48px; height: 48px; border: 0; border-radius: 14px; font: inherit;
   font-size: 22px; color: var(--quiet); background: rgba(255, 255, 255, .08); -webkit-tap-highlight-color: transparent; }
 .tick:active { color: #fff; background: #2f9e77; }
+/* The notes page: sticky notes, five across. A tap opens one over the whole screen. */
+#deck.feed[data-feed="notes"] { grid-template: repeat(4, minmax(0, 1fr)) / repeat(5, minmax(0, 1fr)); }
+@media (orientation: portrait) { #deck.feed[data-feed="notes"] { grid-template: repeat(5, minmax(0, 1fr)) / repeat(4, minmax(0, 1fr)); } }
+.key.sticky { align-items: stretch; justify-content: flex-start; gap: 6px; padding: 14px 14px 10px; text-align: left; overflow: hidden;
+  color: #1b1e21; background: linear-gradient(color-mix(in srgb, var(--hue) 92%, #fff), var(--hue)); }
+.key.sticky b { text-align: left; font-size: 17px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: none; }
+.key.sticky span { font-size: 14px; line-height: 1.3; white-space: pre-wrap; overflow: hidden; color: rgba(20, 24, 28, .78); }
+.key.sticky.add { align-items: center; justify-content: center; font-size: 44px; font-weight: 300; color: var(--quiet);
+  background: none; box-shadow: inset 0 0 0 2px #39424a; }
+#editor { position: fixed; z-index: 5; inset: max(62px, calc(env(safe-area-inset-top) + 38px)) 18px 12px; display: flex; flex-direction: column;
+  border-radius: 22px; overflow: hidden; background: var(--hue); box-shadow: 0 0 0 100vmax rgba(8, 10, 12, .78); }
+#editor textarea { flex: 1; min-height: 0; padding: 22px 24px; border: 0; outline: 0; resize: none; background: none; color: #1b1e21;
+  font: 500 21px/1.4 -apple-system, "SF Pro Text", system-ui, sans-serif; -webkit-user-select: text; user-select: text; }
+#editor textarea::placeholder { color: rgba(20, 24, 28, .45); }
+/* The bar sits above the text, where the on-screen keyboard cannot cover Done. */
+#editor footer { order: -1; flex: none; display: flex; align-items: center; gap: 12px; padding: 10px 14px; background: rgba(20, 24, 28, .14); }
+#swatches { display: flex; gap: 10px; margin-right: auto; }
+#swatches button { width: 40px; height: 40px; border: 0; border-radius: 50%; background: var(--hue); box-shadow: inset 0 0 0 2px rgba(20, 24, 28, .3); }
+#swatches button[aria-pressed="true"] { box-shadow: inset 0 0 0 4px #1b1e21; }
+#editor footer > button { height: 48px; padding: 0 22px; border: 0; border-radius: 14px; font: inherit; font-weight: 600; }
+#note-delete { color: #7a1d14; background: rgba(20, 24, 28, .12); }
+#note-done { color: #fff; background: #1b1e21; }
 .calm { grid-column: 1 / -1; grid-row: 1 / -1; margin: auto; color: var(--quiet); font-size: 20px; }
 .calm.more { grid-column: auto; grid-row: auto; font-size: 16px; }
 

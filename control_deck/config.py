@@ -152,7 +152,7 @@ def validate(cfg):
         _need(tuple(at) not in places, f"page {name!r}: another page is already at {at}")
         places.add(tuple(at))
         _need(isinstance(more, list) and len(more) <= slots, f"page {name!r}: at most {slots} buttons")
-        _need(page.get("feed") in (None, "inbox"), f"page {name!r}: feed can only be 'inbox'")
+        _need(page.get("feed") in (None, "inbox", "notes"), f"page {name!r}: feed can only be 'inbox' or 'notes'")
         _need(not (page.get("feed") and more), f"page {name!r}: a feed page fills itself and takes no buttons")
         everything += more
     seen = set()

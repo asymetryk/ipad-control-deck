@@ -94,6 +94,13 @@ need `"enabled": true`.
 - `display` (top level): `{"prefer": "center"}`, `{"prefer": "main"}` or `{"prefer": "name", "name": "DELL U2723QE"}`.
   With two displays, center means the main one. If a named display is unplugged, it falls back and says so.
 
+## Notes: a board of sticky notes
+
+Give a page `"feed": "notes"` and it becomes a board of sticky notes in place of buttons. Tap **+** to write one;
+its first line is the title on the tile. Tap a note to open it, change its text or colour, or delete it; **Done**
+shrinks it back. A board holds 19 notes. They are kept in a private file beside the config on the Mac
+(`notes.json`), so they survive restarts and never leave your own network.
+
 ## Inbox: what is waiting on you
 
 One page can fill itself with threads that need you, such as coding-agent sessions that finished or stopped to

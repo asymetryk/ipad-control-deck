@@ -24,6 +24,14 @@
   <button id="edit" type="button" aria-pressed="false" hidden>Edit</button>
 </header>
 <main id="deck" aria-label="App buttons"></main>
+<section id="editor" role="dialog" aria-label="Note" hidden>
+  <textarea id="note-text" aria-label="Note text" placeholder="First line is the title" maxlength="4000" autocapitalize="sentences"></textarea>
+  <footer>
+    <span id="swatches" role="group" aria-label="Colour"></span>
+    <button id="note-delete" type="button">Delete</button>
+    <button id="note-done" type="button">Done</button>
+  </footer>
+</section>
 <form id="pair" hidden>
   <h1>Pair this iPad</h1>
   <p>On the Mac, run <code>./deck pair</code> and enter the code here.</p>

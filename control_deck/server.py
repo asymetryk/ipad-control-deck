@@ -10,6 +10,7 @@ from urllib.parse import urlsplit
 from . import __version__
 from .config import GRID, image_source, layout, pages
 from .inbox import Inbox
+from .notes import Notes
 
 WEB = Path(__file__).resolve().parent.parent / "web"
 FILES = {"/": ("index.html", "text/html; charset=utf-8"),
@@ -25,6 +26,7 @@ CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self';
 ICON_RE = re.compile(r"^/icon/([a-z0-9][a-z0-9-]{0,39})\.png$")
 COOKIE = "deck"
 MAX_BODY = 2048
+MAX_NOTE = 20000     # a note is longer than a tap
 
 
 def allowed_origins(cfg):
@@ -63,9 +65,10 @@ class Icons:
         return self.mac.icon({"path": app} if app[0] in "/~" else {"bundleId": app})
 
 
-def make_server(store, auth, runner, port=None, inbox=None):
+def make_server(store, auth, runner, port=None, inbox=None, notes=None):
     icons = Icons(store, runner.mac)
     inbox = inbox or Inbox(store.path.parent)
+    notes = notes or Notes(store.path.parent)
 
     class Handler(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
@@ -124,7 +127,7 @@ def make_server(store, auth, runner, port=None, inbox=None):
                                         "pages": [dict({"name": p["name"], "at": p["at"], "buttons": layout(cfg, p["buttons"])},
                                                        **({"feed": p["feed"]} if p.get("feed") else {}))
                                                   for p in pages(cfg)],
-                                        "inbox": inbox.public(),
+                                        "inbox": inbox.public(), "notes": notes.all(),
                                         "keepAwake": cfg.get("keepAwake", True),
                                         "demo": runner.mac.simulated, "configError": bool(store.error)})
             found = ICON_RE.match(path)
@@ -144,14 +147,15 @@ def make_server(store, auth, runner, port=None, inbox=None):
             if origin not in self.origins() or self.headers.get("X-Control-Deck") != "1":
                 return self.refuse(403, "bad_origin")
             path = urlsplit(self.path).path
-            if path not in ("/api/pair", "/api/tap", "/api/order", "/api/inbox", "/api/inbox/clear", "/api/inbox/pin"):
+            if path not in ("/api/pair", "/api/tap", "/api/order", "/api/inbox", "/api/inbox/clear", "/api/inbox/pin",
+                            "/api/note", "/api/note/delete"):
                 return self.refuse(404, "not_found")
             device = self.device()
             if path != "/api/pair" and not device:
                 return self.refuse(401, "not_paired")
             try:
                 size = int(self.headers.get("Content-Length", ""))
-                if not 0 < size <= MAX_BODY:
+                if not 0 < size <= (MAX_NOTE if path == "/api/note" else MAX_BODY):
                     return self.refuse(413, "bad_size")
                 body = json.loads(self.rfile.read(size))
                 if not isinstance(body, dict):
@@ -170,8 +174,16 @@ def make_server(store, auth, runner, port=None, inbox=None):
                 if set(body) != {"ids"} or not store.reorder(body["ids"]):
                     return self.refuse(400, "bad_request")
                 return self.reply(200, {"ok": True})
+            if path == "/api/note":
+                if not {"text"} <= set(body) <= {"text", "color", "id"} or not isinstance(body["text"], str):
+                    return self.refuse(400, "bad_request")
+                nid = notes.save(body["text"], body.get("color"), body.get("id"))
+                return self.reply(200, {"ok": bool(nid) or not body["text"].strip(), "id": nid})
             if set(body) != {"id"}:
                 return self.refuse(400, "bad_request")
+            if path == "/api/note/delete":
+                notes.delete(body["id"])
+                return self.reply(200, {"ok": True})
             if path == "/api/inbox/pin":
                 return self.reply(200, runner.pin_item(inbox, body["id"]))
             if path == "/api/inbox/clear":
