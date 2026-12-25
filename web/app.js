@@ -7,7 +7,7 @@ let current = [], editing = false, picked = null, keepAwake = true, lock = null,
 let pages = [], at = [0, 0], swipedAt = 0, inbox = [], notes = [], cur = null;
 const editor = $('editor'), noteText = $('note-text'), NOTES_MOST = 19;
 const HUES = { yellow: '#f4c84a', green: '#6fdca4', blue: '#6fb4ff', pink: '#ff8fb3', purple: '#b89cff', gray: '#9aa5b1' };
-const inboxBtn = $('inbox'), FEED_MOST = 15;
+const inboxBtn = $('inbox');
 
 const saved = {
   get() { try { return JSON.parse(localStorage.getItem('layout')); } catch { return null; } },
@@ -147,7 +147,8 @@ $('note-delete').addEventListener('click', deleteNote);
 noteText.addEventListener('keydown', e => { if (e.key === 'Escape') closeNote(); });
 
 function drawInbox() {
-  const key = 'inbox:' + JSON.stringify(inbox);
+  const tall = matchMedia('(orientation: portrait)').matches, cols = tall ? 2 : 3, cells = tall ? 16 : 15;
+  const key = 'inbox:' + cols + JSON.stringify(inbox);
   deck.classList.add('feed');
   delete deck.dataset.feed;
   if (key === drawn) return;
@@ -160,7 +161,7 @@ function drawInbox() {
     calm.textContent = 'Nothing is waiting on you';
     return deck.replaceChildren(calm);
   }
-  const cards = inbox.slice(0, inbox.length > FEED_MOST ? FEED_MOST - 1 : FEED_MOST).map(item => {
+  const card = item => {
     const el = document.createElement('button'), wrap = document.createElement('div'), tick = document.createElement('button');
     const pin = document.createElement('button');
     el.type = tick.type = pin.type = 'button';
@@ -177,21 +178,26 @@ function drawInbox() {
     tick.setAttribute('aria-label', 'Done with ' + item.title);
     tick.addEventListener('click', () => { if (Date.now() - swipedAt > 350) clearItem(wrap, item); });
     const head = document.createElement('small'), title = document.createElement('b'), detail = document.createElement('span');
-    head.textContent = (item.pinned ? 'Pinned \u00b7 ' : item.seen ? 'Kept \u00b7 ' : '') + (item.state === 'waiting' ? 'Needs you' : 'Finished') + ' \u00b7 ' + ago(item.minutes);
+    head.textContent = (item.pinned ? 'Pinned \u00b7 ' : item.seen ? 'Opened \u00b7 ' : '') + (item.state === 'waiting' ? 'Needs you' : 'Finished') + ' \u00b7 ' + ago(item.minutes);
     title.textContent = item.title;
     detail.textContent = item.detail;
     el.append(head, title, detail);
     el.addEventListener('click', () => { if (Date.now() - swipedAt > 350) openItem(el, item); });
     wrap.append(el, pin, tick);
     return wrap;
-  });
-  if (inbox.length > FEED_MOST) {
+  };
+  // Pinned cards fill the bottom rows, apart from the active ones at the top.
+  const pinned = inbox.filter(i => i.pinned).slice(0, cells - cols), rows = Math.ceil(pinned.length / cols);
+  const room = cells - rows * cols, active = inbox.filter(i => !i.pinned);
+  const cards = active.slice(0, active.length > room ? room - 1 : room).map(card);
+  if (active.length > room) {
     const more = document.createElement('p');
     more.className = 'calm more';
-    more.textContent = '+' + (inbox.length - FEED_MOST + 1) + ' more';
+    more.textContent = '+' + (active.length - room + 1) + ' more';
     cards.push(more);
   }
-  deck.replaceChildren(...cards);
+  while (pinned.length && cards.length < room) cards.push(document.createElement('i'));
+  deck.replaceChildren(...cards, ...pinned.map(card));
 }
 
 async function openItem(el, item) {
@@ -242,7 +248,8 @@ async function pinItem(wrap, item) {
 function showCount() {
   const feed = pages.find(p => p.feed === 'inbox'), fresh = inbox.filter(i => !i.seen), n = fresh.length;
   inboxBtn.hidden = !feed || !inbox.length || state === 'unpaired';
-  inboxBtn.textContent = n ? n + ' waiting' : inbox.length + ' kept';
+  const pins = inbox.filter(i => i.pinned).length;
+  inboxBtn.textContent = [n && n + ' waiting', pins && pins + ' pinned'].filter(Boolean).join(' \u00b7 ') || inbox.length + ' opened';
   inboxBtn.classList.toggle('urgent', fresh.some(i => i.state === 'waiting'));
 }
 
@@ -484,6 +491,7 @@ pairForm.addEventListener('submit', async e => {
   } catch { $('pair-error').textContent = 'No answer from the Mac.'; }
 });
 
+matchMedia('(orientation: portrait)').addEventListener('change', () => show());
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { poll(); stayAwake(); } });
 document.addEventListener('pointerdown', stayAwake);
 editBtn.addEventListener('click', () => setEditing(!editing));

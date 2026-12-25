@@ -97,6 +97,8 @@ class Inbox:
             for i in items:
                 if i["id"] == iid:
                     i["pinned"] = not i.get("pinned")
+                    if i["pinned"]:
+                        i["seen"] = i.get("seen") or self.clock()     # pinning it is having looked at it
                     out.append(i["pinned"])
             return items
         self._change(change)
@@ -111,10 +113,10 @@ class Inbox:
         return next((i for i in self._read() if i["id"] == iid), None)
 
     def items(self):
-        """New ones first, then pinned ones, then the rest already looked at; within each, needing an answer, then oldest."""
+        """New ones first, then those already opened, and pinned ones last; within each, needing an answer, then oldest."""
         now = self.clock()
         live = [i for i in self._read() if i.get("state") in STATES and (i.get("pinned") or now - i.get("since", now) < KEEP)]
-        return sorted(live, key=lambda i: (bool(i.get("seen")), not i.get("pinned"), STATES.index(i["state"]), i.get("since", 0)))
+        return sorted(live, key=lambda i: (bool(i.get("pinned")), bool(i.get("seen")), STATES.index(i["state"]), i.get("since", 0)))
 
     def public(self):
         """What the iPad may see: no bundle IDs and no links."""

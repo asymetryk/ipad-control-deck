@@ -105,9 +105,10 @@ shrinks it back. A board holds 19 notes. They are kept in a private file beside 
 
 One page can fill itself with threads that need you, such as coding-agent sessions that finished or stopped to
 ask something. The header shows a count on every page; tapping a card takes you to that thread on the Mac
-and keeps the card, dimmed, as a bookmark. Tap the tick on a card when you are done with it. Replying in the
+and keeps the card, dimmed, as opened. Tap the tick on a card when you are done with it. Replying in the
 thread clears its card too. Tap the pin on a card you want to hold on to: a pinned card stays through replies,
-never expires and has no tick until you unpin it. Fresh news from a kept thread brings its card back to the front.
+never expires and has no tick until you unpin it. Pinned cards sit in the bottom rows, apart from the active
+ones, and the header counts both ("2 waiting · 1 pinned"). Fresh news from an opened thread makes its card new again.
 
 Add a page with `"feed": "inbox"` and no buttons:
 

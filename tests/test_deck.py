@@ -383,9 +383,9 @@ class Waiting(Base):
         self.inbox.put("c", "done", "C")
         self.run_.open_item(self.inbox, "c")
         self.inbox.put("a", "done", "A again")                  # news from it: new again, still pinned
-        self.assertEqual([(i["id"], i["seen"], i["pinned"]) for i in self.inbox.public()], [("a", False, True), ("c", True, False)])
+        self.assertEqual([(i["id"], i["seen"], i["pinned"]) for i in self.inbox.public()], [("c", True, False), ("a", False, True)])
         self.run_.open_item(self.inbox, "a")
-        self.assertEqual([i["id"] for i in self.inbox.public()], ["a", "c"])     # pinned ahead of merely kept
+        self.assertEqual([i["id"] for i in self.inbox.public()], ["c", "a"])     # pinned ones come last
         self.assertEqual(self.run_.pin_item(self.inbox, "a")["code"], "unpinned")
         self.assertEqual(self.run_.pin_item(self.inbox, "zz")["code"], "gone")
         self.run_.pin_item(self.inbox, "c")
