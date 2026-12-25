@@ -120,6 +120,8 @@ The ID is whatever tells your threads apart; posting the same ID again replaces 
 dropped after a week. With `--open LINK` (a web or app link) a tap opens that link on the Mac. Without one, a card
 remembers the app that posted it (when macOS says which) and a tap brings that app forward.
 
+To have another agent tool work out how to report here, hand it [docs/AGENT-BRIEFING.md](docs/AGENT-BRIEFING.md).
+
 For Claude Code, add `./deck hook` as a command hook for `Stop`, `Notification` and `UserPromptSubmit` in
 `~/.claude/settings.json`, using the full path to `deck`. A session that ends its turn shows as finished (or as
 needing you, if its last line is a question), a permission prompt shows as needing you, and typing in the session
