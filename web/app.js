@@ -70,20 +70,27 @@ function drawInbox() {
   }
   const cards = inbox.slice(0, inbox.length > FEED_MOST ? FEED_MOST - 1 : FEED_MOST).map(item => {
     const el = document.createElement('button'), wrap = document.createElement('div'), tick = document.createElement('button');
-    el.type = tick.type = 'button';
+    const pin = document.createElement('button');
+    el.type = tick.type = pin.type = 'button';
+    pin.className = 'pin' + (item.pinned ? ' on' : '');
+    pin.textContent = '\u{1F4CC}';
+    pin.setAttribute('aria-label', (item.pinned ? 'Unpin ' : 'Pin ') + item.title);
+    pin.setAttribute('aria-pressed', String(!!item.pinned));
+    pin.addEventListener('click', () => { if (Date.now() - swipedAt > 350) pinItem(wrap, item); });
+    tick.hidden = !!item.pinned;
     wrap.className = 'slot';
-    el.className = 'key card ' + (item.state === 'waiting' ? 'waiting' : 'finished') + (item.seen ? ' kept' : '');
+    el.className = 'key card ' + (item.state === 'waiting' ? 'waiting' : 'finished') + (item.seen ? ' kept' : '') + (item.pinned ? ' pinned' : '');
     tick.className = 'tick';
     tick.textContent = '\u2713';
     tick.setAttribute('aria-label', 'Done with ' + item.title);
     tick.addEventListener('click', () => { if (Date.now() - swipedAt > 350) clearItem(wrap, item); });
     const head = document.createElement('small'), title = document.createElement('b'), detail = document.createElement('span');
-    head.textContent = (item.seen ? 'Kept \u00b7 ' : '') + (item.state === 'waiting' ? 'Needs you' : 'Finished') + ' \u00b7 ' + ago(item.minutes);
+    head.textContent = (item.pinned ? 'Pinned \u00b7 ' : item.seen ? 'Kept \u00b7 ' : '') + (item.state === 'waiting' ? 'Needs you' : 'Finished') + ' \u00b7 ' + ago(item.minutes);
     title.textContent = item.title;
     detail.textContent = item.detail;
     el.append(head, title, detail);
     el.addEventListener('click', () => { if (Date.now() - swipedAt > 350) openItem(el, item); });
-    wrap.append(el, tick);
+    wrap.append(el, pin, tick);
     return wrap;
   });
   if (inbox.length > FEED_MOST) {
@@ -122,6 +129,19 @@ async function clearItem(wrap, item) {
     say('Cleared ' + item.title);
   } catch {
     wrap.classList.remove('going');
+    say('No answer from the Mac', true);
+  }
+  poll();
+}
+
+// A pinned card stays through replies and has no tick: unpin it first to clear it.
+async function pinItem(wrap, item) {
+  if (state !== 'online') { say('Mac offline. Nothing was sent', true); return poll(); }
+  try {
+    const { status, data } = await call('/api/inbox/pin', { id: item.id }, TAP_WAIT);
+    if (status === 401) return setState('unpaired');
+    say(data.ok ? data.message + ' ' + item.title : data.message, !data.ok);
+  } catch {
     say('No answer from the Mac', true);
   }
   poll();

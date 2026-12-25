@@ -371,6 +371,26 @@ class Waiting(Base):
         self.inbox.clear("a")
         self.assertEqual(self.run_.open_item(self.inbox, "a")["code"], "gone")
 
+    def test_a_pinned_item_stays_until_the_person_removes_it(self):
+        self.inbox.put("a", "waiting", "A")
+        self.inbox.put("b", "done", "B")
+        self.assertEqual(self.run_.pin_item(self.inbox, "a")["code"], "pinned")
+        self.inbox.clear("a")                                   # a reply in the thread: looked at, but kept
+        self.inbox.clear("b")
+        self.assertEqual([(i["id"], i["seen"], i["pinned"]) for i in self.inbox.public()], [("a", True, True)])
+        self.now[0] += 30 * 24 * 3600                           # and it does not expire
+        self.inbox.put("c", "done", "C")
+        self.run_.open_item(self.inbox, "c")
+        self.inbox.put("a", "done", "A again")                  # news from it: new again, still pinned
+        self.assertEqual([(i["id"], i["seen"], i["pinned"]) for i in self.inbox.public()], [("a", False, True), ("c", True, False)])
+        self.run_.open_item(self.inbox, "a")
+        self.assertEqual([i["id"] for i in self.inbox.public()], ["a", "c"])     # pinned ahead of merely kept
+        self.assertEqual(self.run_.pin_item(self.inbox, "a")["code"], "unpinned")
+        self.assertEqual(self.run_.pin_item(self.inbox, "zz")["code"], "gone")
+        self.run_.pin_item(self.inbox, "c")
+        self.assertEqual(self.run_.clear_item(self.inbox, "c")["code"], "cleared")
+        self.assertEqual([i["id"] for i in self.inbox.public()], ["a"])
+
     def test_an_item_with_a_link_opens_that_thread(self):
         self.inbox.put("a", "done", "A", app="com.example.app", link="example://thread/42?x=1")
         self.inbox.put("b", "done", "B", link="file:///etc/hosts")
@@ -394,7 +414,7 @@ class Waiting(Base):
         self.assertEqual(self.run_.open_item(self.inbox, "b")["code"], "focused")     # its tab is gone: the app at least
         self.assertEqual(self.run_.open_item(self.inbox, "c")["code"], "opened")
         self.assertIn(("open_in", "com.example.editor", "/work/app"), self.mac.calls)
-        self.assertEqual(set(self.inbox.put("d", "done", "D") and self.inbox.public()[0]), {"id", "state", "title", "detail", "seen", "minutes"})
+        self.assertEqual(set(self.inbox.put("d", "done", "D") and self.inbox.public()[0]), {"id", "state", "title", "detail", "seen", "pinned", "minutes"})
 
     def test_a_desktop_session_gets_its_own_link_and_title(self):
         sid = "local_12ab-34cd"

@@ -99,7 +99,8 @@ need `"enabled": true`.
 One page can fill itself with threads that need you, such as coding-agent sessions that finished or stopped to
 ask something. The header shows a count on every page; tapping a card takes you to that thread on the Mac
 and keeps the card, dimmed, as a bookmark. Tap the tick on a card when you are done with it. Replying in the
-thread clears its card too, and fresh news from a kept thread brings its card back to the front.
+thread clears its card too. Tap the pin on a card you want to hold on to: a pinned card stays through replies,
+never expires and has no tick until you unpin it. Fresh news from a kept thread brings its card back to the front.
 
 Add a page with `"feed": "inbox"` and no buttons:
 

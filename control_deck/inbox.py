@@ -71,14 +71,36 @@ class Inbox:
                 item["since"] = old.get("since", now)
                 if old.get("seen"):
                     item["seen"] = old["seen"]
-            rest = [i for i in items if i["id"] != iid and now - i.get("since", now) < KEEP]
+            if old and old.get("pinned"):
+                item["pinned"] = True
+            rest = [i for i in items if i["id"] != iid and (i.get("pinned") or now - i.get("since", now) < KEEP)]
             return (rest + [item])[-MOST:]
         self._change(change)
         return iid
 
-    def clear(self, key=None, iid=None):
-        iid = iid or item_id(key)
-        self._change(lambda items: [i for i in items if i["id"] != iid])
+    def clear(self, key=None, iid=None, force=False):
+        """Takes an item off the list. A pinned one stays, as looked at, unless the person themself removes it."""
+        iid, now = iid or item_id(key), self.clock()
+
+        def change(items):
+            if force:
+                return [i for i in items if i["id"] != iid]
+            return [dict(i, seen=i.get("seen") or now) if i["id"] == iid else i
+                    for i in items if i["id"] != iid or i.get("pinned")]
+        self._change(change)
+
+    def pin(self, iid):
+        """Pins or unpins an item, and says which it is now. None if it is gone."""
+        out = []
+
+        def change(items):
+            for i in items:
+                if i["id"] == iid:
+                    i["pinned"] = not i.get("pinned")
+                    out.append(i["pinned"])
+            return items
+        self._change(change)
+        return out[0] if out else None
 
     def seen(self, iid):
         """Marks an item as looked at. It stays on the list, as a bookmark, until it is cleared."""
@@ -89,15 +111,15 @@ class Inbox:
         return next((i for i in self._read() if i["id"] == iid), None)
 
     def items(self):
-        """New ones ahead of those already looked at; then the ones that need an answer; then oldest first."""
+        """New ones first, then pinned ones, then the rest already looked at; within each, needing an answer, then oldest."""
         now = self.clock()
-        live = [i for i in self._read() if i.get("state") in STATES and now - i.get("since", now) < KEEP]
-        return sorted(live, key=lambda i: (bool(i.get("seen")), STATES.index(i["state"]), i.get("since", 0)))
+        live = [i for i in self._read() if i.get("state") in STATES and (i.get("pinned") or now - i.get("since", now) < KEEP)]
+        return sorted(live, key=lambda i: (bool(i.get("seen")), not i.get("pinned"), STATES.index(i["state"]), i.get("since", 0)))
 
     def public(self):
         """What the iPad may see: no bundle IDs and no links."""
         now = self.clock()
-        return [{"id": i["id"], "state": i["state"], "title": i["title"], "detail": i.get("detail", ""), "seen": bool(i.get("seen")),
+        return [{"id": i["id"], "state": i["state"], "title": i["title"], "detail": i.get("detail", ""), "seen": bool(i.get("seen")), "pinned": bool(i.get("pinned")),
                  "minutes": max(0, int((now - i.get("since", now)) // 60))} for i in self.items()]
 
 

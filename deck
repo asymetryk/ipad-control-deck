@@ -269,7 +269,7 @@ def notify(args):
 def inbox(_):
     items = Inbox(HOME).public()
     for i in items:
-        print("%-8s %-20s %s  %s" % ("kept" if i["seen"] else i["state"], i["id"], i["title"], i["detail"]))
+        print("%-12s %-20s %s  %s" % (("pinned " if i["pinned"] else "") + ("kept" if i["seen"] else i["state"]), i["id"], i["title"], i["detail"]))
     if not items:
         print("Nothing is waiting")
 

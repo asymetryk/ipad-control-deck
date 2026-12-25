@@ -124,8 +124,14 @@ class Runner:
     def clear_item(self, inbox, iid):
         if not isinstance(iid, str) or not inbox.get(iid):
             return {"ok": False, "code": "gone", "message": "That one is no longer waiting"}
-        inbox.clear(iid=iid)
+        inbox.clear(iid=iid, force=True)
         return {"ok": True, "code": "cleared", "message": "Cleared", "warning": ""}
+
+    def pin_item(self, inbox, iid):
+        pinned = inbox.pin(iid) if isinstance(iid, str) else None
+        if pinned is None:
+            return {"ok": False, "code": "gone", "message": "That one is no longer waiting"}
+        return {"ok": True, "code": "pinned" if pinned else "unpinned", "message": "Pinned" if pinned else "Unpinned", "warning": ""}
 
     def _go(self, button):
         target = button["target"]
