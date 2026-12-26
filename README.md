@@ -1,11 +1,20 @@
 # iPad Control Deck for Mac
 
-A grid of buttons on an iPad, twenty-four to start with. One tap opens an app on the Mac, brings it forward,
-moves a window or presses a keyboard shortcut.
-No paid software, no App Store, no packages to install. It needs Python 3.9 or later, which comes with Xcode.
+A board of buttons on an iPad (or iPhone) that drives your Mac. One tap opens an app or brings it forward, jumps to
+a browser tab, moves the front window to another display, or presses a keyboard shortcut.
+
+- **Pages you swipe between**, each a grid of up to 8 by 6 buttons that you can rearrange on the iPad.
+- **A notes page**: a board of sticky notes you write on the iPad.
+- **An inbox page**: a card for every coding-agent thread that finished or is waiting on you. A tap takes you to
+  that thread on the Mac.
+
+No paid software, no App Store, no packages to install. It needs a Mac with Python 3.9 or later (it comes with
+Apple's command-line tools) and [Tailscale](https://tailscale.com) on both devices, which keeps it private to you.
 
 **Status: early.** It runs on one Mac and one iPad so far. Simulated tests pass, and part of the
 [hardware checklist](docs/CHECKLIST.md) has been checked on real devices. See [test results](docs/TEST-RESULTS.md).
+
+**Setting it up with a coding agent?** Point it at [docs/AGENT-SETUP.md](docs/AGENT-SETUP.md).
 
 ![The deck on an iPad in landscape](docs/screenshots/deck.png)
 
@@ -14,7 +23,7 @@ switching on. The rest say "Not set up".
 
 ## Set up
 
-On the Mac, in this folder:
+On the Mac, clone this repository somewhere that will stay put (the login item runs from it), then in that folder:
 
 1. `./deck doctor` checks the setup. Approve the permission prompts, then run it again until the permission lines say `ok`.
 2. `./deck tap safari` presses the button from the Mac. Try `chatgpt` and `edge` too.
@@ -25,7 +34,7 @@ On the Mac, in this folder:
 
 On the iPad, with Tailscale on:
 
-1. Open the address in Safari. Tap Share, then Add to Home Screen.
+1. Open the address in Safari or Chrome. Tap Share, then Add to Home Screen.
 2. Open Control Deck **from the Home Screen** and enter the code there. Safari and the Home Screen app keep separate sign-ins.
 
 To look at it without touching any apps, run `./deck start --demo`.
@@ -153,6 +162,7 @@ Cursor, Windsurf) brings forward the window for that folder. Sessions that run s
 
 - The helper listens only on the Mac itself. Tailscale Serve adds HTTPS for your own tailnet. Never use Tailscale Funnel with it.
 - Every tap needs a paired device, the right address and a button ID from the config. The iPad cannot send commands, paths, URLs or keys.
+  The one thing it can write is the text and colour of a note.
   A key button only ever presses the shortcut written in the config on the Mac.
   Rearranging sends only the same button IDs in a new order.
 - Device keys are stored on the Mac as hashes. `./deck devices` lists them and `./deck revoke ID` removes one.
