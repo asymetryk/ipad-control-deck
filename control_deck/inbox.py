@@ -37,8 +37,9 @@ def _live(item, now):
     return item.get("pinned") or now - max(item.get("since", now), item.get("fresh", 0)) < KEEP
 
 
-def _place(items, item, now):
-    """items with item put in, replacing the one with its ID, and anything expired left out."""
+def _place(items, item, now, stay=False):
+    """items with item put in, replacing the one with its ID, and anything expired left out.
+    A new item goes last; with stay, one that was there keeps its place, so updating it pushes nothing else out."""
     old = next((i for i in items if i["id"] == item["id"]), None)
     if old and old.get("state") == item["state"]:     # the same news again: still as old, and still looked at
         item["since"] = old.get("since", now)
@@ -46,6 +47,8 @@ def _place(items, item, now):
             item["seen"] = old["seen"]
     if old and old.get("pinned"):
         item["pinned"] = True
+    if old and stay:
+        return [item if i is old else i for i in items if i is old or _live(i, now)]
     return [i for i in items if i["id"] != item["id"] and _live(i, now)] + [item]
 
 
@@ -94,8 +97,10 @@ class Inbox:
         keep = {i["id"] for i in fresh}
 
         def change(items):
+            theirs = {i["id"] for i in items if i.get("source") != source}
             for item in fresh:
-                items = _place(items, item, now)
+                if item["id"] not in theirs:      # never take over a card another sender posted
+                    items = _place(items, item, now, stay=True)
             return [dict(i, seen=i.get("seen") or now) if i.get("pinned") and i["id"] not in keep and i.get("source") == source else i
                     for i in items if i.get("source") != source or i["id"] in keep or i.get("pinned")][-MOST:]
         self._change(change)
