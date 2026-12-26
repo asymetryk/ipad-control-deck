@@ -32,6 +32,23 @@ def _line(text, most):
     return text if len(text) <= most else text[:most - 1].rstrip() + "\u2026"
 
 
+def _live(item, now):
+    """Kept: pinned, or newer than a week. A card a source still reports counts from the last time it did."""
+    return item.get("pinned") or now - max(item.get("since", now), item.get("fresh", 0)) < KEEP
+
+
+def _place(items, item, now):
+    """items with item put in, replacing the one with its ID, and anything expired left out."""
+    old = next((i for i in items if i["id"] == item["id"]), None)
+    if old and old.get("state") == item["state"]:     # the same news again: still as old, and still looked at
+        item["since"] = old.get("since", now)
+        if old.get("seen"):
+            item["seen"] = old["seen"]
+    if old and old.get("pinned"):
+        item["pinned"] = True
+    return [i for i in items if i["id"] != item["id"] and _live(i, now)] + [item]
+
+
 class Inbox:
     def __init__(self, home, clock=time.time):
         self.path, self.clock = Path(home) / "inbox.json", clock
@@ -55,28 +72,33 @@ class Inbox:
             return []
         return [i for i in data if isinstance(i, dict) and isinstance(i.get("id"), str)] if isinstance(data, list) else []
 
-    def put(self, key, state, title, detail="", app="", link="", tty="", folder=""):
+    def _item(self, key, state, title, detail="", app="", link="", tty="", folder=""):
         if state not in STATES:
             raise ValueError("state must be one of " + ", ".join(STATES))
-        now, iid = self.clock(), item_id(key)
-        item = {"id": iid, "state": state, "title": _line(title, 40) or "Untitled", "detail": _line(detail, 120),
+        return {"id": item_id(key), "state": state, "title": _line(title, 40) or "Untitled", "detail": _line(detail, 120),
                 "app": app if BUNDLE_RE.match(app or "") else "",
                 "link": link if LINK_RE.match(link or "") else "",
                 "tty": tty if TTY_RE.match(tty or "") else "",
-                "folder": folder if str(folder or "").startswith("/") and len(folder) < 500 else "", "since": now}
+                "folder": folder if str(folder or "").startswith("/") and len(folder) < 500 else "", "since": self.clock()}
+
+    def put(self, key, state, title, detail="", app="", link="", tty="", folder=""):
+        item = self._item(key, state, title, detail, app, link, tty, folder)
+        self._change(lambda items: _place(items, item, item["since"])[-MOST:])
+        return item["id"]
+
+    def sync(self, source, cards, state="waiting"):
+        """Makes one source's cards match what it has open now. cards is {key: (title, detail, link)}.
+        New ones are added, the rest updated; the source's cards that are not in cards are cleared."""
+        now = self.clock()
+        fresh = [dict(self._item(k, state, c[0], c[1], link=c[2]), source=source, fresh=now) for k, c in cards.items()]
+        keep = {i["id"] for i in fresh}
 
         def change(items):
-            old = next((i for i in items if i["id"] == iid), None)
-            if old and old.get("state") == state:     # the same news again: still as old, and still looked at
-                item["since"] = old.get("since", now)
-                if old.get("seen"):
-                    item["seen"] = old["seen"]
-            if old and old.get("pinned"):
-                item["pinned"] = True
-            rest = [i for i in items if i["id"] != iid and (i.get("pinned") or now - i.get("since", now) < KEEP)]
-            return (rest + [item])[-MOST:]
+            for item in fresh:
+                items = _place(items, item, now)
+            return [dict(i, seen=i.get("seen") or now) if i.get("pinned") and i["id"] not in keep and i.get("source") == source else i
+                    for i in items if i.get("source") != source or i["id"] in keep or i.get("pinned")][-MOST:]
         self._change(change)
-        return iid
 
     def clear(self, key=None, iid=None, force=False):
         """Takes an item off the list. A pinned one stays, as looked at, unless the person themself removes it."""
@@ -115,7 +137,7 @@ class Inbox:
     def items(self):
         """New ones first, then those already opened, and pinned ones last; within each, needing an answer, then oldest."""
         now = self.clock()
-        live = [i for i in self._read() if i.get("state") in STATES and (i.get("pinned") or now - i.get("since", now) < KEEP)]
+        live = [i for i in self._read() if i.get("state") in STATES and _live(i, now)]
         return sorted(live, key=lambda i: (bool(i.get("pinned")), bool(i.get("seen")), STATES.index(i["state"]), i.get("since", 0)))
 
     def public(self):

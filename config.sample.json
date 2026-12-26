@@ -3,6 +3,12 @@
   "listen": "127.0.0.1",
   "origins": [],
   "display": {"prefer": "center"},
+  "airtable": [
+    {"name": "tasks", "enabled": false, "base": "appXXXXXXXXXXXXXX", "table": "tblXXXXXXXXXXXXXX",
+     "key": "fldXXXXXXXXXXXXXX", "keyPrefix": "handoff:", "status": "fldXXXXXXXXXXXXXX", "done": ["Done"],
+     "title": "fldXXXXXXXXXXXXXX", "detail": "fldXXXXXXXXXXXXXX", "link": "fldXXXXXXXXXXXXXX",
+     "fallbackDetail": "Agent handoff", "every": 300}
+  ],
   "buttons": [
     {"id": "chatgpt", "label": "ChatGPT", "icon": "chat", "color": "#b79cff", "enabled": true, "target": {"type": "app", "path": "/Applications/ChatGPT.app", "window": "follow"}},
     {"id": "claude", "label": "Claude", "icon": "spark", "color": "#b79cff", "enabled": false, "target": {"type": "app", "path": "/Applications/Claude.app", "window": "follow"}},

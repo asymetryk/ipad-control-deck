@@ -7,6 +7,8 @@ import threading
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from .airtable import check as check_sources
+
 HOME = Path(os.environ.get("CONTROL_DECK_HOME", "~/.config/control-deck")).expanduser()
 SAMPLE = Path(__file__).resolve().parent.parent / "config.sample.json"
 GRID = {"columns": 6, "rows": 4}
@@ -128,6 +130,8 @@ def validate(cfg):
         _need(http_url(o) and urlsplit(o).path == "" and "*" not in o,
               f"origin {o!r} must look like https://name:port with no path")
     _need(isinstance(cfg.get("keepAwake", True), bool), "keepAwake must be true or false")
+    problem = check_sources(cfg.get("airtable", []))
+    _need(not problem, problem)
     display = cfg.get("display", {"prefer": "center"})
     _need(isinstance(display, dict) and display.get("prefer") in ("center", "main", "name"),
           "display.prefer must be center, main or name")
