@@ -18,8 +18,12 @@ Apple's command-line tools) and [Tailscale](https://tailscale.com) on both devic
 
 ![The deck on an iPad in landscape](docs/screenshots/deck.png)
 
-The sample config turns on Safari, ChatGPT and Edge. Twenty more buttons have suggested targets and only need
-switching on. The rest say "Not set up".
+| Inbox page | Notes page |
+|---|---|
+| ![Inbox: active cards on top, pinned ones below](docs/screenshots/inbox.png) | ![Notes: a board of sticky notes](docs/screenshots/notes.png) |
+
+The pictures show the suggested buttons switched on, in demo mode. The sample config itself turns on Safari,
+ChatGPT and Edge; twenty more buttons have suggested targets and only need switching on. The rest say "Not set up".
 
 ## Set up
 
