@@ -6,12 +6,14 @@ import plistlib
 import shutil
 import subprocess
 import sys
+import threading
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
 
 from control_deck.actions import Runner, pick_display          # noqa: E402
+from control_deck.airtable import Feeds                        # noqa: E402
 from control_deck.auth import CODE_LIFE, Auth                  # noqa: E402
 from control_deck.config import HOME, SAMPLE, ConfigError, ConfigStore, pages, validate  # noqa: E402
 from control_deck.fake import FakeMac                          # noqa: E402
@@ -38,6 +40,7 @@ HELP = """Control Deck
   ./deck notify clear ID  take it off again
   ./deck inbox            list what is waiting
   ./deck hook             the same, fed by a Claude Code hook on standard input
+  ./deck airtable         check the Airtable sources now and update their cards (start does it every few minutes)
   ./deck tailscale [off]  share privately over your tailnet with HTTPS, or stop
   ./deck install          start automatically at login
   ./deck uninstall        stop, and remove the login item (add --all to delete settings too)
@@ -70,6 +73,8 @@ def start(args):
         server = make_server(s, Auth(HOME), Runner(s, FakeMac() if demo else Mac()))
     except OSError as e:
         sys.exit("Could not start: %s. Is Control Deck already running?" % e)
+    if not demo:      # cards from Airtable sources, if the config has any; never holds up the deck
+        threading.Thread(target=Feeds(s, Inbox(HOME)).run, args=(threading.Event(),), daemon=True).start()
     print("Control Deck is running%s" % (" in demo mode" if demo else ""))
     for o in sorted(allowed_origins(s.get())):
         print("  ", o)
@@ -274,6 +279,16 @@ def inbox(_):
         print("Nothing is waiting")
 
 
+def airtable(_):
+    feeds = Feeds(store(), Inbox(HOME), log=lambda text: None)
+    found = feeds.poll(force=True)
+    for name, result in found.items():
+        print("%s: %s" % (name, "%d open" % result if isinstance(result, int) else result))
+    if not found:
+        print('No Airtable sources. Add one under "airtable" in', CONFIG)
+    sys.exit(0 if all(isinstance(r, int) for r in found.values()) else 1)
+
+
 def own_tty():
     """The terminal this command was started from, even when its input and output are pipes or it runs detached."""
     pid = os.getpid()
@@ -305,7 +320,7 @@ def hook(_):
         pass
 
 
-COMMANDS = dict(notify=notify, inbox=inbox, hook=hook, start=start, pair=pair, devices=devices, revoke=revoke, tap=tap, tailscale=tailscale,
+COMMANDS = dict(notify=notify, inbox=inbox, hook=hook, airtable=airtable, start=start, pair=pair, devices=devices, revoke=revoke, tap=tap, tailscale=tailscale,
                 doctor=doctor, install=install, uninstall=uninstall)
 
 if __name__ == "__main__":

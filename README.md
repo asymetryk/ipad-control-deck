@@ -152,6 +152,42 @@ clears it. A session that runs in the Claude desktop app gets the app's title fo
 session. One started in Terminal goes back to its own tab, and one started in an editor's terminal (VS Code,
 Cursor, Windsurf) brings forward the window for that folder. Sessions that run somewhere else, such as in the cloud, do not run hooks on this Mac.
 
+### Cards from Airtable
+
+The deck can also keep a card for every open record of an Airtable table, such as the task an agent opens when it
+needs you to finish a sign-in in a browser. It only reads. Every few minutes (and once at start) `./deck start`
+asks Airtable for the open records, posts one card for each and takes a card off once its record is done or no
+longer there. A tap opens the record's link field if it holds an `https://` link, else the record in Airtable.
+While Airtable or the token is unavailable the cards stay as they are and the log says why, once.
+
+1. Create an Airtable personal access token with only the `data.records:read` scope and only the one base.
+2. Save it in a file only you can read, for example:
+   `umask 077; pbpaste > ~/.config/control-deck/airtable-token` after copying the token.
+3. Add a source to the config, with the IDs from your own base (the ones below are placeholders):
+
+```json
+"airtable": [{
+  "name": "tasks",
+  "base": "appXXXXXXXXXXXXXX", "table": "tblXXXXXXXXXXXXXX",
+  "key": "fldXXXXXXXXXXXXXX", "keyPrefix": "handoff:",
+  "status": "fldXXXXXXXXXXXXXX", "done": ["Done"],
+  "title": "fldXXXXXXXXXXXXXX", "detail": "fldXXXXXXXXXXXXXX", "link": "fldXXXXXXXXXXXXXX",
+  "fallbackDetail": "Agent handoff",
+  "tokenFile": "~/.config/control-deck/airtable-token",
+  "every": 300
+}]
+```
+
+4. Run `./deck airtable` to check it now: it prints how many are open or what went wrong.
+
+`key` tells the records apart (a card's ID is the source `name`, a dash and the key) and `keyPrefix` keeps only
+keys that start with it. A record counts as open while its `status` is not one of `done`. `title` gives the card's
+title, the first line of `detail` its second line (else `fallbackDetail`), and `link` what a tap opens. Only
+`name`, `base`, `table`, `key` and `title` are required. For another rule, give `formula`: an Airtable formula,
+which may name fields by ID such as `{fldXXXXXXXXXXXXXX}`. `"enabled": false` pauses a source, `"state": "done"`
+posts its cards as finished rather than waiting, and `every` is in seconds (at least 60). A card ticked off on
+the iPad while its record is still open comes back on the next poll. Up to ten sources can be listed.
+
 ## Limits
 
 - **Spaces.** Apple has no public way to switch Spaces. Turn on System Settings > Desktop & Dock > Mission Control >
@@ -179,7 +215,7 @@ delete the iPad icon, and remove the permissions in Privacy & Security.
 
 ## Tests
 
-- `python3 -m unittest tests/test_deck.py` uses a pretend Mac.
+- `python3 -m unittest tests/test_deck.py` uses a pretend Mac, and made-up Airtable replies.
 - `node tests/helper_mock.js` runs the macOS script against mock objects.
 - `python3 tests/browser_check.py` walks through the web app in demo mode. It needs Playwright.
 

@@ -3,6 +3,8 @@ import copy, http.client, json, os, sys, tempfile, threading, time, unittest
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from control_deck.actions import Runner, pick_display, url_matches
+from control_deck import airtable
+from control_deck.airtable import Feeds
 from control_deck.auth import Auth
 from control_deck.config import SAMPLE, ConfigError, ConfigStore, pages, parse_keys, validate
 from control_deck.fake import FakeMac
@@ -654,6 +656,184 @@ class Http(Base):
         self.assertNotIn(b"mine.png", d)
         bad = copy.deepcopy(self.cfg); bad["buttons"][0]["image"] = "../x.png"
         with self.assertRaises(ConfigError): validate(bad)
+
+
+class AirtableReply:
+    def __init__(self, data): self.data = json.dumps(data).encode()
+    def read(self, most=-1): return self.data
+    def __enter__(self): return self
+    def __exit__(self, *a): return False
+
+
+class Airtable(Base):
+    """Cards from Airtable sources. Airtable is never called: its replies are made up here."""
+    B, T = "appAAAAAAAAAAAAAA", "tblBBBBBBBBBBBBBB"
+    KEY, STATUS, TITLE, NOTES, LINK = ("fld" + c * 14 for c in "KSTNL")
+
+    def setUp(self):
+        super().setUp()
+        self.now = [1000.0]
+        self.inbox = Inbox(self.home, clock=lambda: self.now[0])
+        self.source = {"name": "tk", "base": self.B, "table": self.T, "key": self.KEY, "keyPrefix": "handoff:",
+                       "status": self.STATUS, "title": self.TITLE, "detail": self.NOTES, "link": self.LINK,
+                       "fallbackDetail": "Agent handoff", "tokenFile": str(self.home / "token"), "every": 300}
+        self.cfg["airtable"] = [self.source]
+        self.write()
+        self.records, self.logs, self.asked = [], [], []
+        self.feeds = Feeds(self.store, self.inbox, fetch=self.fake_fetch, token=lambda s: "pat.test", clock=lambda: self.now[0],
+                           log=self.logs.append)
+
+    def fake_fetch(self, source, token):
+        self.asked.append(source["name"])
+        if isinstance(self.records, Exception):
+            raise self.records
+        return self.records
+
+    def task(self, rid, key, title="Finish the sign-in in the shared browser for the nightly sync", status="To Do",
+             notes="1. Open the browser: https://viewer.example.test\n2. Sign in", link="https://viewer.example.test"):
+        f = {self.KEY: key, self.TITLE: title, self.STATUS: status, self.NOTES: notes, self.LINK: link}
+        return {"id": rid, "fields": {k: v for k, v in f.items() if v is not None}}
+
+    def cards(self):
+        return [(i["title"], i["detail"], i["state"], self.inbox.get(i["id"])["link"]) for i in self.inbox.public()]
+
+    def test_config(self):
+        self.assertEqual(airtable.check([self.source]), "")
+        for change in ({"base": "appX"}, {"key": "TaskId"}, {"name": "TK"}, {"every": 10}, {"done": "Done"},
+                       {"keyPrefix": "x'"}, {"state": "urgent"}, {"tokenFile": "token"}, {"surprise": 1}, {"enabled": "yes"}):
+            self.assertTrue(airtable.check([dict(self.source, **change)]), change)
+        self.assertTrue(airtable.check([self.source, self.source]))           # two sources with one name
+        bad = copy.deepcopy(self.cfg); bad["airtable"][0]["table"] = "Tasks"
+        with self.assertRaises(ConfigError): validate(bad)
+        self.assertEqual(airtable.formula(self.source),
+                         "AND(LEFT({%s}, 8) = 'handoff:', {%s} != 'Done')" % (self.KEY, self.STATUS))
+        self.assertEqual(airtable.formula(dict(self.source, formula="{fldX} = 1")), "{fldX} = 1")
+
+    def test_open_tasks_become_cards_and_done_ones_go(self):
+        self.records = [self.task("recAAAAAAAAAAAAAA", "handoff:browser:9b5fde89"),
+                        self.task("recBBBBBBBBBBBBBB", "handoff:browser:4e8e7bea", title="Second", notes="", link="javascript:alert(1)"),
+                        self.task("recCCCCCCCCCCCCCC", "handoff:browser:00000000", status="Done"),
+                        self.task("recDDDDDDDDDDDDDD", "weekly:review")]
+        self.assertEqual(self.feeds.poll(), {"tk": 2})
+        self.assertEqual(self.cards(), [
+            ("Finish the sign-in in the shared browse\u2026", "1. Open the browser: https://viewer.example.test", "waiting",
+             "https://viewer.example.test"),
+            ("Second", "Agent handoff", "waiting", "https://airtable.com/%s/%s/recBBBBBBBBBBBBBB" % (self.B, self.T))])
+        first = self.inbox.public()[0]["id"]
+        self.assertEqual(first, item_id("tk-handoff:browser:9b5fde89"))
+        self.run_.open_item(self.inbox, first)                               # a tap opens the link and keeps the card
+        self.assertIn(("link", "https://viewer.example.test"), self.mac.calls)
+        self.now[0] += 60
+        self.assertEqual(self.feeds.poll(), {})                              # not due yet
+        self.now[0] += 300
+        self.records[0] = self.task("recAAAAAAAAAAAAAA", "handoff:browser:9b5fde89", status="Done")
+        self.assertEqual(self.feeds.poll(), {"tk": 1})                       # marked Done: its card goes
+        self.assertEqual([c[0] for c in self.cards()], ["Second"])
+        self.now[0] += 300
+        self.records = []
+        self.feeds.poll()                                                    # no longer found: gone too
+        self.assertEqual(self.cards(), [])
+        self.assertEqual(self.logs, ["airtable tk: polling, 2 open"])
+
+    def test_other_cards_are_left_alone_and_a_pinned_one_stays(self):
+        self.inbox.put("claude-s1", "done", "A thread")
+        self.records = [self.task("recAAAAAAAAAAAAAA", "handoff:p:1"), self.task("recBBBBBBBBBBBBBB", "handoff:p:2")]
+        self.feeds.poll()
+        pinned = item_id("tk-handoff:p:2")
+        self.run_.pin_item(self.inbox, pinned)
+        self.records, self.now[0] = [], self.now[0] + 300
+        self.feeds.poll()
+        self.assertEqual([(i["title"], i["pinned"]) for i in self.inbox.public()], [("A thread", False), ("Finish the sign-in in the shared browse\u2026", True)])
+
+    def test_failures_keep_the_cards_and_log_once(self):
+        self.records = [self.task("recAAAAAAAAAAAAAA", "handoff:p:1")]
+        self.feeds.poll()
+        for _ in range(3):
+            self.now[0] += 300
+            self.records = airtable.Problem("Airtable said HTTP 401")
+            self.assertEqual(self.feeds.poll(), {"tk": "Airtable said HTTP 401"})
+        self.now[0] += 300
+        self.records = KeyError("a bug")
+        self.assertEqual(self.feeds.poll(), {"tk": "failed: KeyError"})
+        self.assertEqual(len(self.inbox.public()), 1)                         # nothing was cleared
+        self.now[0] += 300
+        self.records = [self.task("recAAAAAAAAAAAAAA", "handoff:p:1")]
+        self.feeds.poll()
+        self.assertEqual(self.logs, ["airtable tk: polling, 1 open", "airtable tk: Airtable said HTTP 401",
+                                     "airtable tk: failed: KeyError", "airtable tk: working again, 1 open"])
+        self.feeds.token = lambda s: (_ for _ in ()).throw(airtable.Problem("no token yet"))
+        self.assertEqual(self.feeds.poll(force=True), {"tk": "no token yet"})
+        self.source["enabled"] = False
+        self.write()
+        time.sleep(0.01)
+        self.assertEqual(self.feeds.poll(force=True), {})
+
+    def test_an_open_task_outlasts_the_week_and_a_stale_one_does_not(self):
+        self.records = [self.task("recAAAAAAAAAAAAAA", "handoff:p:1")]
+        for _ in range(3):                                                    # 15 days, still open
+            self.feeds.poll(force=True)
+            self.now[0] += 5 * 24 * 3600
+        self.feeds.poll(force=True)
+        self.assertEqual(len(self.inbox.public()), 1)
+        self.assertGreater(self.inbox.public()[0]["minutes"], 14 * 24 * 60)  # its age counts from the first poll
+        self.cfg["airtable"] = []                                             # the source is taken out of the config
+        self.write()
+        time.sleep(0.01)
+        self.now[0] += 8 * 24 * 3600
+        self.feeds.poll(force=True)
+        self.assertEqual(self.inbox.public(), [])
+
+    def test_fetch_asks_for_open_records_page_by_page(self):
+        pages, seen = [{"records": [{"id": "recAAAAAAAAAAAAAA", "fields": {}}], "offset": "itr1"},
+                       {"records": [{"id": "recBBBBBBBBBBBBBB", "fields": {}}]}], []
+
+        def opener(request, timeout):
+            seen.append(request)
+            return AirtableReply(pages[len(seen) - 1])
+        got = airtable.fetch(self.source, "pat.test", opener)
+        self.assertEqual([r["id"] for r in got], ["recAAAAAAAAAAAAAA", "recBBBBBBBBBBBBBB"])
+        self.assertEqual(seen[0].get_header("Authorization"), "Bearer pat.test")
+        url = seen[0].full_url
+        self.assertTrue(url.startswith("https://api.airtable.com/v0/%s/%s?" % (self.B, self.T)))
+        self.assertIn("returnFieldsByFieldId=true", url)
+        self.assertIn("filterByFormula=AND%28LEFT%28%7B" + self.KEY, url)
+        self.assertIn("fields%5B%5D=" + self.LINK, url)
+        self.assertNotIn("offset", url)
+        self.assertIn("offset=itr1", seen[1].full_url)
+        self.assertNotIn("pat.test", url)
+
+    def test_fetch_failures_say_what_and_never_the_token(self):
+        import urllib.error
+
+        def failing(error):
+            def opener(request, timeout): raise error
+            return opener
+        cases = [(urllib.error.HTTPError("u", 401, "no", {}, None), "HTTP 401"),
+                 (urllib.error.URLError("offline"), "could not reach Airtable"),
+                 (TimeoutError(), "could not reach Airtable")]
+        for error, words in cases:
+            with self.assertRaises(airtable.Problem) as e:
+                airtable.fetch(self.source, "pat.secret", failing(error))
+            self.assertIn(words, str(e.exception)); self.assertNotIn("pat.secret", str(e.exception))
+        with self.assertRaises(airtable.Problem):
+            airtable.fetch(self.source, "pat.test", lambda r, timeout: AirtableReply("not a dict"))
+        endless = lambda r, timeout: AirtableReply({"records": [], "offset": "more"})
+        with self.assertRaisesRegex(airtable.Problem, "nothing was changed"):
+            airtable.fetch(self.source, "pat.test", endless)
+
+    def test_token_file_must_be_private(self):
+        path = self.home / "token"
+        with self.assertRaisesRegex(airtable.Problem, "no token yet"):
+            airtable.read_token(self.source)
+        path.write_text("patABCDEFGHIJ.0123456789abcdef\n")
+        os.chmod(path, 0o644)
+        with self.assertRaisesRegex(airtable.Problem, "chmod 600"):
+            airtable.read_token(self.source)
+        os.chmod(path, 0o600)
+        self.assertEqual(airtable.read_token(self.source), "patABCDEFGHIJ.0123456789abcdef")
+        path.write_text("Bearer x\r\nX-Evil: 1")
+        with self.assertRaisesRegex(airtable.Problem, "does not hold a token"):
+            airtable.read_token(self.source)
 
 
 if __name__ == "__main__":
