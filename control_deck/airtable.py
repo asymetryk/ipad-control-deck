@@ -5,6 +5,7 @@ one inbox card per record, and takes a card off once its record is done or gone.
 unavailable it keeps the cards it has, says so once in the log, and tries again later.
 """
 import json
+import os
 import re
 import stat
 import time
@@ -22,6 +23,8 @@ TICK = 15                       # how often the poller wakes to see whether a so
 TOKEN = "~/.config/control-deck/airtable-token"
 PAGES = 10                      # at most 1,000 open records a source; more than that and nothing is cleared
 WAIT = 20                       # seconds for one request
+DEADLINE = 90                   # seconds for a whole poll of one source
+SHOWN = 20                      # cards one source may have on the inbox, so it never crowds out the others
 BASE_RE = re.compile(r"^app[A-Za-z0-9]{14}$")
 TABLE_RE = re.compile(r"^tbl[A-Za-z0-9]{14}$")
 FIELD_RE = re.compile(r"^fld[A-Za-z0-9]{14}$")
@@ -31,6 +34,16 @@ WORD_RE = re.compile(r"^[^'\"\\{}\x00-\x1f]{0,60}$")     # safe inside a formula
 TOKEN_RE = re.compile(r"^[A-Za-z0-9._-]{10,400}$")
 KEYS = {"name", "enabled", "base", "table", "key", "keyPrefix", "status", "done", "title", "detail", "link",
         "formula", "fallbackDetail", "tokenFile", "every", "state"}
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """The token goes to Airtable only: a redirect elsewhere is a failed poll, not a second request."""
+
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+OPEN = urllib.request.build_opener(_NoRedirect).open
 
 
 class Problem(Exception):
@@ -110,6 +123,8 @@ def read_token(source):
         info = path.stat()
         if not stat.S_ISREG(info.st_mode):
             raise Problem("the token file %s is not a file" % path)
+        if info.st_uid != os.getuid():
+            raise Problem("the token file %s belongs to someone else" % path)
         if info.st_mode & 0o077:
             raise Problem("the token file %s can be read by others; run chmod 600 on it" % path)
         token = path.read_text("utf-8").strip()
@@ -122,21 +137,24 @@ def read_token(source):
     return token
 
 
-def fetch(source, token, opener=urllib.request.urlopen):
+def fetch(source, token, opener=OPEN, clock=time.monotonic):
     """Every record the source's formula lets through, only the fields it uses, keyed by field ID."""
     fields = [source[f] for f in ("key", "status", "title", "detail", "link") if source.get(f)]
     query = [("returnFieldsByFieldId", "true"), ("pageSize", "100"), ("filterByFormula", formula(source))]
     query += [("fields[]", f) for f in fields]
     url = API + source["base"] + "/" + source["table"] + "?"
-    records, offset = [], ""
+    records, offset, start = [], "", clock()
     for _ in range(PAGES):
+        if clock() - start > DEADLINE:
+            raise Problem("Airtable took over %d seconds; nothing was changed" % DEADLINE)
         request = urllib.request.Request(url + urllib.parse.urlencode(query + ([("offset", offset)] if offset else [])),
                                          headers={"Authorization": "Bearer " + token, "User-Agent": "control-deck"})
         try:
             with opener(request, timeout=WAIT) as reply:
                 data = json.loads(reply.read(5_000_000))
         except urllib.error.HTTPError as e:
-            raise Problem("Airtable said HTTP %d%s" % (e.code, {401: " (the token is wrong or expired)",
+            raise Problem("Airtable said HTTP %d%s" % (e.code, {301: " (a redirect, not followed)", 302: " (a redirect, not followed)",
+                                                               307: " (a redirect, not followed)", 308: " (a redirect, not followed)",401: " (the token is wrong or expired)",
                                                                403: " (the token may not read this base or table)",
                                                                404: " (no such base or table for this token)",
                                                                422: " (check the field IDs and the formula)",
@@ -218,12 +236,16 @@ class Feeds:
         name = source["name"]
         try:
             found = cards(source, self.fetch(source, self.token(source)))
-            self.inbox.sync(name, found, source.get("state", "waiting"))
+            shown = dict(list(found.items())[:SHOWN])
+            self.inbox.sync(name, shown, source.get("state", "waiting"))
         except Problem as e:
             return self._say(name, str(e))
         except Exception as e:      # a bug here must not stop the deck; the cards stay as they were
             return self._say(name, "failed: %s" % type(e).__name__)
-        self._say(name, "", len(found))
+        if len(found) > len(shown):
+            self._say(name, "%d open; the inbox shows the first %d" % (len(found), SHOWN))
+        else:
+            self._say(name, "", len(found))
         return len(found)
 
     def _say(self, name, problem, count=0):

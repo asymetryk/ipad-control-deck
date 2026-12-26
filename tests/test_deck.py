@@ -783,6 +783,31 @@ class Airtable(Base):
         self.feeds.poll(force=True)
         self.assertEqual(self.inbox.public(), [])
 
+    def test_one_source_never_crowds_out_or_takes_over_other_cards(self):
+        for n in range(30):
+            self.inbox.put("claude-%d" % n, "done", "Thread %d" % n)
+        self.run_.pin_item(self.inbox, "claude-0")
+        self.inbox.put("tk-handoff:p:mine", "done", "Posted by hand")      # the same ID a task would get
+        self.records = [self.task("rec%014d" % n, "handoff:p:%d" % n) for n in range(100)]
+        self.records.append(self.task("recZZZZZZZZZZZZZZ", "handoff:p:mine", title="From Airtable"))
+        for _ in range(3):
+            self.assertEqual(self.feeds.poll(force=True), {"tk": 101})
+        items = self.inbox.public()
+        self.assertEqual(sum(i["title"].startswith("Thread") for i in items), 30)     # every other card is still there
+        self.assertEqual(sum(i["state"] == "waiting" for i in items), airtable.SHOWN)
+        self.assertEqual(self.inbox.get(item_id("tk-handoff:p:mine"))["title"], "Posted by hand")
+        self.assertEqual(self.logs, ["airtable tk: 101 open; the inbox shows the first 20"])
+        self.records = []
+        self.feeds.poll(force=True)
+        self.assertEqual(len(self.inbox.public()), 31)                     # its own went; the hand-posted one stayed
+
+    def test_fetch_gives_up_on_a_slow_poll_and_never_follows_a_redirect(self):
+        ticks = iter([0, 10, 100])
+        pages = lambda r, timeout: AirtableReply({"records": [], "offset": "more"})
+        with self.assertRaisesRegex(airtable.Problem, "took over"):
+            airtable.fetch(self.source, "pat.test", pages, clock=lambda: next(ticks))
+        self.assertIsNone(airtable._NoRedirect().redirect_request(None, None, 302, "Found", {}, "https://elsewhere.example/"))
+
     def test_fetch_asks_for_open_records_page_by_page(self):
         pages, seen = [{"records": [{"id": "recAAAAAAAAAAAAAA", "fields": {}}], "offset": "itr1"},
                        {"records": [{"id": "recBBBBBBBBBBBBBB", "fields": {}}]}], []
