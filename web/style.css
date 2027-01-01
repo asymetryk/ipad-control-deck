@@ -83,8 +83,13 @@ header p { margin: 0; white-space: nowrap; overflow: hidden; text-overflow: elli
 .offline .key:not(.empty) { opacity: .42; }
 
 /* The inbox page: cards, three across, in place of buttons. */
-#deck.feed { grid-template: repeat(5, minmax(0, 1fr)) / repeat(3, minmax(0, 1fr)); }
-@media (orientation: portrait) { #deck.feed { grid-template: repeat(8, minmax(0, 1fr)) / repeat(2, minmax(0, 1fr)); } }
+#deck.feed { grid-template: none / repeat(3, minmax(0, 1fr)); grid-auto-rows: min-content; align-content: start; }
+@media (orientation: portrait) { #deck.feed { grid-template: none / repeat(2, minmax(0, 1fr)); } }
+#deck.feed > .slot { height: var(--rowh, 140px); }
+/* The bar over each section of the inbox. A tap folds the section away or opens it again. */
+.bar { grid-column: 1 / -1; height: 38px; padding: 0 14px; border: 0; border-radius: 12px; text-align: left; font: inherit; font-size: 15px;
+  font-weight: 600; color: var(--quiet); background: rgba(255, 255, 255, .05); touch-action: none; }
+.bar.urgent { color: var(--bad); }
 .key.card { align-items: stretch; justify-content: flex-start; gap: 6px; padding: 14px 16px 12px 20px; text-align: left; overflow: hidden; }
 .key.card::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 6px; border-radius: 18px 0 0 18px; background: var(--hue); }
 .key.card.waiting { --hue: #ff6b5e; }
@@ -129,13 +134,13 @@ header p { margin: 0; white-space: nowrap; overflow: hidden; text-overflow: elli
 #editor footer > button { height: 48px; padding: 0 22px; border: 0; border-radius: 14px; font: inherit; font-weight: 600; }
 #note-delete { color: #7a1d14; background: rgba(20, 24, 28, .12); }
 #note-done { color: #fff; background: #1b1e21; }
+#deck.feed:has(> .calm) { align-content: center; }
 .calm { grid-column: 1 / -1; grid-row: 1 / -1; margin: auto; color: var(--quiet); font-size: 20px; }
-.key.more { font-size: 17px; font-weight: 600; color: var(--quiet); background: none; box-shadow: inset 0 0 0 2px #39424a; }
 /* The inbox opened out: every card, in rows of the usual height, scrolling up and down. */
-#deck.feed[data-all] { grid-template-rows: none; grid-auto-rows: var(--rowh, 140px); align-content: start; overflow-y: auto;
+#deck.feed[data-all] { overflow-y: auto;
   touch-action: pan-y; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; scrollbar-width: none; }
 #deck.feed[data-all]::-webkit-scrollbar { display: none; }
-#deck.feed[data-all] .key, #deck.feed[data-all] .pin, #deck.feed[data-all] .tick { touch-action: pan-y; }
+#deck.feed[data-all] .key, #deck.feed[data-all] .pin, #deck.feed[data-all] .tick, #deck.feed[data-all] .bar { touch-action: pan-y; }
 
 #pair { margin: auto; width: min(380px, 100%); }
 #pair h1 { margin: 0 0 8px; font-size: 28px; }

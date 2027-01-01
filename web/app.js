@@ -4,7 +4,9 @@ const deck = $('deck'), statusEl = $('status'), note = $('note'), pairForm = $('
 const POLL = 5000, STATE_WAIT = 3000, TAP_WAIT = 45000;
 let state = 'connecting', drawn = '', noteTimer, pollTimer, polling = false;
 let current = [], editing = false, picked = null, keepAwake = true, lock = null, shape = null;
-let wide = false;
+let wide = false, folds = {};
+try { folds = JSON.parse(localStorage.getItem('folds')); } catch { /* private mode */ }
+if (!folds || typeof folds !== 'object' || Array.isArray(folds)) folds = {};
 let pages = [], at = [0, 0], swipedAt = 0, inbox = [], notes = [], cur = null;
 const editor = $('editor'), noteText = $('note-text'), NOTES_MOST = 19;
 const HUES = { yellow: '#f4c84a', green: '#6fdca4', blue: '#6fb4ff', pink: '#ff8fb3', purple: '#b89cff', gray: '#9aa5b1' };
@@ -38,7 +40,9 @@ function setState(next, demo) {
     unpaired: 'Not paired', connecting: 'Connecting' }[next];
   document.body.classList.toggle('offline', next === 'offline');
   pairForm.hidden = next !== 'unpaired';
+  const was = deck.hidden;
   deck.hidden = next === 'unpaired';
+  if (was && !deck.hidden && onFeed()) { drawn = ''; show(); }     // the inbox measures the deck, which had no height while hidden
   editBtn.hidden = (next !== 'online' && !editing) || onFeed();
   showCount();
   showAwake();
@@ -151,9 +155,7 @@ noteText.addEventListener('keydown', e => { if (e.key === 'Escape') closeNote();
 
 function drawInbox() {
   const tall = matchMedia('(orientation: portrait)').matches, cols = tall ? 2 : 3, cells = tall ? 16 : 15;
-  if (!inbox.some(i => !i.pinned)) wide = false;
-  const key = 'inbox:' + cols + wide + JSON.stringify(inbox);
-  if (wide) deck.dataset.all = '1'; else delete deck.dataset.all;
+  const key = 'inbox:' + cols + JSON.stringify(folds) + JSON.stringify(inbox);
   deck.classList.add('feed');
   delete deck.dataset.feed;
   if (key === drawn) return;
@@ -164,6 +166,8 @@ function drawInbox() {
     const calm = document.createElement('p');
     calm.className = 'calm';
     calm.textContent = 'Nothing is waiting on you';
+    wide = false;
+    delete deck.dataset.all;
     return deck.replaceChildren(calm);
   }
   const card = item => {
@@ -191,38 +195,37 @@ function drawInbox() {
     wrap.append(el, pin, tick);
     return wrap;
   };
-  // Pinned cards fill the bottom rows, apart from the active ones at the top.
-  const pinned = inbox.filter(i => i.pinned).slice(0, cells - cols), rows = Math.ceil(pinned.length / cols);
-  const room = cells - rows * cols, active = inbox.filter(i => !i.pinned);
-  // More cards than fit: a tile opens the whole list, which then scrolls, and another folds it back.
-  const fold = (label, open) => {
-    const more = document.createElement('button');
-    more.type = 'button';
-    more.className = 'key more';
-    more.textContent = label;
-    more.addEventListener('click', () => {
+  // Three sections, each under a bar that folds it: new ones, ones already opened, and pinned ones.
+  // Cards keep their usual height; when they do not all fit, the page scrolls up and down.
+  const gap = parseFloat(getComputedStyle(deck).rowGap) || 0, rows = cells / cols;
+  if (deck.clientHeight) deck.style.setProperty('--rowh', (deck.clientHeight - gap * (rows - 1)) / rows + 'px');
+  const out = [];
+  for (const [name, label, items] of [['new', 'New', inbox.filter(i => !i.pinned && !i.seen)],
+    ['opened', 'Opened', inbox.filter(i => !i.pinned && i.seen)], ['pinned', 'Pinned', inbox.filter(i => i.pinned)]]) {
+    if (!items.length) continue;
+    const bar = document.createElement('button'), shut = !!folds[name];
+    bar.type = 'button';
+    bar.className = 'bar' + (items.some(i => !i.seen && i.state === 'waiting') ? ' urgent' : '');
+    bar.textContent = (shut ? '\u25b8 ' : '\u25be ') + label + ' \u00b7 ' + items.length;
+    bar.setAttribute('aria-expanded', String(!shut));
+    bar.addEventListener('click', () => {
       if (Date.now() - swipedAt < 350) return;
-      swipedAt = Date.now();          // a second quick tap must not land on the card that takes this tile's place
-      const gap = parseFloat(getComputedStyle(deck).rowGap) || 0, rowsNow = cells / cols;
-      deck.style.setProperty('--rowh', (deck.clientHeight - gap * (rowsNow - 1)) / rowsNow + 'px');
-      wide = open;
-      deck.scrollTop = 0;
+      swipedAt = Date.now();          // a second quick tap must not land on a card that moves under the finger
+      folds[name] = !shut;
+      try { localStorage.setItem('folds', JSON.stringify(folds)); } catch { /* private mode */ }
       drawInbox();
     });
-    return more;
-  };
-  if (active.length <= room) wide = false;
-  if (wide) {
-    const all = active.map(card);
-    all.push(fold('Show less', false));
-    while (all.length % cols) all.push(document.createElement('i'));
-    return deck.replaceChildren(...all, ...inbox.filter(i => i.pinned).map(card));
+    out.push(bar);
+    if (!shut) out.push(...items.map(card));
   }
-  delete deck.dataset.all;
-  const cards = active.slice(0, active.length > room ? room - 1 : room).map(card);
-  if (active.length > room) cards.push(fold('+' + (active.length - room + 1) + ' more', true));
-  while (pinned.length && cards.length < room) cards.push(document.createElement('i'));
-  deck.replaceChildren(...cards, ...pinned.map(card));
+  deck.replaceChildren(...out);
+  fit();
+}
+
+// The inbox scrolls only when it has to, so that on a short list a swipe up or down still changes page.
+function fit() {
+  wide = deck.classList.contains('feed') && !deck.dataset.feed && deck.scrollHeight > deck.clientHeight + 2;
+  if (wide) deck.dataset.all = '1'; else delete deck.dataset.all;
 }
 
 async function openItem(el, item) {
@@ -519,7 +522,8 @@ pairForm.addEventListener('submit', async e => {
   } catch { $('pair-error').textContent = 'No answer from the Mac.'; }
 });
 
-matchMedia('(orientation: portrait)').addEventListener('change', () => { wide = false; show(); });
+matchMedia('(orientation: portrait)').addEventListener('change', () => show());
+addEventListener('resize', () => { if (deck.classList.contains('feed') && !deck.dataset.feed) { drawn = ''; show(); } });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { poll(); stayAwake(); } });
 document.addEventListener('pointerdown', stayAwake);
 editBtn.addEventListener('click', () => setEditing(!editing));
