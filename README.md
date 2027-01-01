@@ -112,7 +112,22 @@ need `"enabled": true`.
 Give a page `"feed": "notes"` and it becomes a board of sticky notes in place of buttons. Tap **+** to write one;
 its first line is the title on the tile. Tap a note to open it, change its text or colour, or delete it; **Done**
 shrinks it back. A board holds 19 notes. They are kept in a private file beside the config on the Mac
-(`notes.json`), so they survive restarts and never leave your own network.
+(`notes.json`), so they survive restarts and stay on the Mac unless you turn on the copy below.
+
+### Copy the notes to Kept
+
+If you run Kept, a self-hosted notes app, the deck can copy each note
+there, so you can read it in other places. It is one way: the deck writes to Kept and never reads notes back. Add this to
+`config.json` and restart the helper:
+
+```json
+"kept": { "url": "https://kept.example.ts.net", "tokenFile": "~/.config/control-deck/kept-token", "label": "Control Deck" }
+```
+
+The address must be HTTPS with no path. The token file holds one line, the access token, and should be readable only by
+you. A note's first line becomes the title in Kept, the rest the body, and each copy carries the label. Editing a note
+changes the same Kept note; deleting one moves its copy to Kept's trash. When Kept cannot be reached the notes still work,
+and the copy is tried again every five minutes.
 
 ## Inbox: what is waiting on you
 

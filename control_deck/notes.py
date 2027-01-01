@@ -26,7 +26,7 @@ class Notes:
     def all(self):
         """Newest first. Only what the page needs."""
         data = _read(self.path, [])
-        notes = [n for n in data if isinstance(n, dict) and ID_RE.match(str(n.get("id", "")))] if isinstance(data, list) else []
+        notes = [n for n in data if isinstance(n, dict) and ID_RE.match(str(n.get("id", ""))) and not n.get("gone")] if isinstance(data, list) else []
         return [{"id": n["id"], "text": str(n.get("text", "")), "color": n.get("color") if n.get("color") in COLORS else COLORS[0]}
                 for n in sorted(notes, key=lambda n: -n.get("made", 0))]
 
@@ -51,15 +51,15 @@ class Notes:
             return None
 
         def change(notes):
-            old = next((n for n in notes if n.get("id") == nid), None) if nid else None
+            old = next((n for n in notes if n.get("id") == nid and not n.get("gone")), None) if nid else None
             if nid and not old:
                 return notes
             if not text:
-                return [n for n in notes if n is not old]
+                return self._drop(notes, old)
             if old:
                 old.update(text=text, color=color if color in COLORS else old.get("color", COLORS[0]), changed=now)
                 out.append(nid)
-            elif len(notes) < MOST:
+            elif sum(1 for n in notes if not n.get("gone")) < MOST:
                 new = secrets.token_hex(5)
                 notes.append({"id": new, "text": text, "color": color if color in COLORS else COLORS[0], "made": now, "changed": now})
                 out.append(new)
@@ -67,5 +67,35 @@ class Notes:
         self._change(change)
         return out[0] if out else None
 
+    @staticmethod
+    def _drop(notes, old):
+        """Takes a note out. One that was copied somewhere else leaves a marker, so the copy can be removed too."""
+        if old is not None and isinstance(old.get("kept"), int):
+            return [{"id": n["id"], "gone": True, "kept": n["kept"]} if n is old else n for n in notes]
+        return [n for n in notes if n is not old]
+
     def delete(self, nid):
-        self._change(lambda notes: [n for n in notes if n.get("id") != nid])
+        self._change(lambda notes: self._drop(notes, next((n for n in notes if n.get("id") == nid and not n.get("gone")), None)))
+
+    def unsent(self):
+        """Notes whose copy elsewhere is out of date, and markers of deleted notes whose copy is still there."""
+        data = _read(self.path, [])
+        notes = [n for n in data if isinstance(n, dict) and ID_RE.match(str(n.get("id", "")))] if isinstance(data, list) else []
+        return [dict(n) for n in notes if n.get("gone") or n.get("sent") != n.get("changed")]
+
+    def sent(self, nid, kept_id, changed):
+        """Records that the text as it was at `changed` has been copied. A later edit stays unsent.
+        False when the note was deleted in the meantime, so the caller can take the copy away again."""
+        found = []
+
+        def change(notes):
+            for n in notes:
+                if n.get("id") == nid and not n.get("gone"):
+                    n.update(kept=kept_id, sent=changed)
+                    found.append(nid)
+            return notes
+        self._change(change)
+        return bool(found)
+
+    def forget(self, nid):
+        self._change(lambda notes: [n for n in notes if not (n.get("id") == nid and n.get("gone"))])

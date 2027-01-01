@@ -10,6 +10,7 @@ from urllib.parse import urlsplit
 from . import __version__
 from .config import GRID, image_source, layout, pages
 from .inbox import Inbox
+from .kept import Sync
 from .notes import Notes
 
 WEB = Path(__file__).resolve().parent.parent / "web"
@@ -69,6 +70,8 @@ def make_server(store, auth, runner, port=None, inbox=None, notes=None):
     icons = Icons(store, runner.mac)
     inbox = inbox or Inbox(store.path.parent)
     notes = notes or Notes(store.path.parent)
+    sync = Sync(notes, store)
+    sync.kick()
 
     class Handler(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
@@ -178,11 +181,13 @@ def make_server(store, auth, runner, port=None, inbox=None, notes=None):
                 if not {"text"} <= set(body) <= {"text", "color", "id"} or not isinstance(body["text"], str):
                     return self.refuse(400, "bad_request")
                 nid = notes.save(body["text"], body.get("color"), body.get("id"))
+                sync.kick()
                 return self.reply(200, {"ok": bool(nid) or not body["text"].strip(), "id": nid})
             if set(body) != {"id"}:
                 return self.refuse(400, "bad_request")
             if path == "/api/note/delete":
                 notes.delete(body["id"])
+                sync.kick()
                 return self.reply(200, {"ok": True})
             if path == "/api/inbox/pin":
                 return self.reply(200, runner.pin_item(inbox, body["id"]))
