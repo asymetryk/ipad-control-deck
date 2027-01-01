@@ -130,7 +130,12 @@ header p { margin: 0; white-space: nowrap; overflow: hidden; text-overflow: elli
 #note-delete { color: #7a1d14; background: rgba(20, 24, 28, .12); }
 #note-done { color: #fff; background: #1b1e21; }
 .calm { grid-column: 1 / -1; grid-row: 1 / -1; margin: auto; color: var(--quiet); font-size: 20px; }
-.calm.more { grid-column: auto; grid-row: auto; font-size: 16px; }
+.key.more { font-size: 17px; font-weight: 600; color: var(--quiet); background: none; box-shadow: inset 0 0 0 2px #39424a; }
+/* The inbox opened out: every card, in rows of the usual height, scrolling up and down. */
+#deck.feed[data-all] { grid-template-rows: none; grid-auto-rows: var(--rowh, 140px); align-content: start; overflow-y: auto;
+  touch-action: pan-y; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; scrollbar-width: none; }
+#deck.feed[data-all]::-webkit-scrollbar { display: none; }
+#deck.feed[data-all] .key, #deck.feed[data-all] .pin, #deck.feed[data-all] .tick { touch-action: pan-y; }
 
 #pair { margin: auto; width: min(380px, 100%); }
 #pair h1 { margin: 0 0 8px; font-size: 28px; }

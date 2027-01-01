@@ -4,6 +4,7 @@ const deck = $('deck'), statusEl = $('status'), note = $('note'), pairForm = $('
 const POLL = 5000, STATE_WAIT = 3000, TAP_WAIT = 45000;
 let state = 'connecting', drawn = '', noteTimer, pollTimer, polling = false;
 let current = [], editing = false, picked = null, keepAwake = true, lock = null, shape = null;
+let wide = false;
 let pages = [], at = [0, 0], swipedAt = 0, inbox = [], notes = [], cur = null;
 const editor = $('editor'), noteText = $('note-text'), NOTES_MOST = 19;
 const HUES = { yellow: '#f4c84a', green: '#6fdca4', blue: '#6fb4ff', pink: '#ff8fb3', purple: '#b89cff', gray: '#9aa5b1' };
@@ -59,6 +60,8 @@ function ago(minutes) {
 
 // The notes page: a board of sticky notes. A tile shows a note's first line as its title; a tap opens it to write.
 function drawNotes() {
+  wide = false;
+  delete deck.dataset.all;
   const key = 'notes:' + JSON.stringify(notes);
   deck.classList.add('feed');
   deck.dataset.feed = 'notes';
@@ -148,7 +151,9 @@ noteText.addEventListener('keydown', e => { if (e.key === 'Escape') closeNote();
 
 function drawInbox() {
   const tall = matchMedia('(orientation: portrait)').matches, cols = tall ? 2 : 3, cells = tall ? 16 : 15;
-  const key = 'inbox:' + cols + JSON.stringify(inbox);
+  if (!inbox.some(i => !i.pinned)) wide = false;
+  const key = 'inbox:' + cols + wide + JSON.stringify(inbox);
+  if (wide) deck.dataset.all = '1'; else delete deck.dataset.all;
   deck.classList.add('feed');
   delete deck.dataset.feed;
   if (key === drawn) return;
@@ -189,13 +194,33 @@ function drawInbox() {
   // Pinned cards fill the bottom rows, apart from the active ones at the top.
   const pinned = inbox.filter(i => i.pinned).slice(0, cells - cols), rows = Math.ceil(pinned.length / cols);
   const room = cells - rows * cols, active = inbox.filter(i => !i.pinned);
-  const cards = active.slice(0, active.length > room ? room - 1 : room).map(card);
-  if (active.length > room) {
-    const more = document.createElement('p');
-    more.className = 'calm more';
-    more.textContent = '+' + (active.length - room + 1) + ' more';
-    cards.push(more);
+  // More cards than fit: a tile opens the whole list, which then scrolls, and another folds it back.
+  const fold = (label, open) => {
+    const more = document.createElement('button');
+    more.type = 'button';
+    more.className = 'key more';
+    more.textContent = label;
+    more.addEventListener('click', () => {
+      if (Date.now() - swipedAt < 350) return;
+      swipedAt = Date.now();          // a second quick tap must not land on the card that takes this tile's place
+      const gap = parseFloat(getComputedStyle(deck).rowGap) || 0, rowsNow = cells / cols;
+      deck.style.setProperty('--rowh', (deck.clientHeight - gap * (rowsNow - 1)) / rowsNow + 'px');
+      wide = open;
+      deck.scrollTop = 0;
+      drawInbox();
+    });
+    return more;
+  };
+  if (active.length <= room) wide = false;
+  if (wide) {
+    const all = active.map(card);
+    all.push(fold('Show less', false));
+    while (all.length % cols) all.push(document.createElement('i'));
+    return deck.replaceChildren(...all, ...inbox.filter(i => i.pinned).map(card));
   }
+  delete deck.dataset.all;
+  const cards = active.slice(0, active.length > room ? room - 1 : room).map(card);
+  if (active.length > room) cards.push(fold('+' + (active.length - room + 1) + ' more', true));
   while (pinned.length && cards.length < room) cards.push(document.createElement('i'));
   deck.replaceChildren(...cards, ...pinned.map(card));
 }
@@ -254,6 +279,8 @@ function showCount() {
 }
 
 function draw(buttons, grid) {
+  wide = false;
+  delete deck.dataset.all;
   deck.classList.remove('feed');
   delete deck.dataset.feed;
   if (grid && grid.columns > 0 && grid.rows > 0) {
@@ -427,6 +454,7 @@ addEventListener('pointerup', e => {
   const dx = e.clientX - touch.x, dy = e.clientY - touch.y, far = Math.max(Math.abs(dx), Math.abs(dy));
   touch = null;
   if (far < 70 || deck.hidden || !editor.hidden) return;
+  if (wide && Math.abs(dy) > Math.abs(dx)) { swipedAt = Date.now(); return; }     // the open list scrolls up and down
   swipedAt = Date.now();
   // As on a Home Screen, the page follows the finger: swiping right brings in the page on the left.
   const near = Math.min(Math.abs(dx), Math.abs(dy)) / far;
@@ -491,7 +519,7 @@ pairForm.addEventListener('submit', async e => {
   } catch { $('pair-error').textContent = 'No answer from the Mac.'; }
 });
 
-matchMedia('(orientation: portrait)').addEventListener('change', () => show());
+matchMedia('(orientation: portrait)').addEventListener('change', () => { wide = false; show(); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { poll(); stayAwake(); } });
 document.addEventListener('pointerdown', stayAwake);
 editBtn.addEventListener('click', () => setEditing(!editing));
